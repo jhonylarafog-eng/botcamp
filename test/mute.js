@@ -101,3 +101,20 @@ function novo() {
   assert.match(h.txt(h.diz(MEMBRO, '/ajuda')), /\/mutar/);
 }
 console.log('✅ mute: ok');
+
+// ---------- /castigoeterno (brincadeira) ----------
+{
+  const h = novo();
+  assert.match(h.txt(h.diz(MEMBRO, '/castigoeterno')), /Marque quem/);
+  const rs = h.diz(MEMBRO, '/castigoeterno @a', { mentions: [id(4)] });
+  assert.match(h.txt(rs), /castigo eterno/i);
+  assert.match(h.txt(rs), /polícia/);
+  assert.deepStrictEqual(rs[0].mentions, [id(4)]);
+  assert.ok(!rs[0].castigo, 'é só texto, não pune de verdade');
+  assert.ok(!h.bot.mute.daPessoa(CHAT, [id(4)]), 'não muta');
+  assert.strictEqual(h.bot.castigo.ativos ? h.bot.castigo.ativos(CHAT).length : 0, 0);
+  // também funciona respondendo a mensagem
+  const rs2 = h.diz(MEMBRO, '/castigoeterno', { quoted: { senderId: id(5) } });
+  assert.deepStrictEqual(rs2[0].mentions, [id(5)]);
+}
+console.log('castigoeterno ok');

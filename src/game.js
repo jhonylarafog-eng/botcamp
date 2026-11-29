@@ -41,6 +41,7 @@ Depois é só *digitar o nome do time* pra entrar. Entrou, não sai mais
 /maisgay — escolhe o mais gay do dia (brincadeira)
 (admin) /ignorarbot — responda a mensagem de um bot (ou marque ele) pra ele nunca ser escolhido · /designorarbot desfaz
 /roubargrupo — rouba o grupo (é brincadeira, não acontece nada)
+/castigoeterno @fulano — aplica o "castigo eterno" na pessoa (é brincadeira, não acontece nada de verdade)
 
 *Durante os jogos*
 *cria* — o time ADVERSÁRIO vai criar a sala
@@ -233,6 +234,21 @@ class Bot {
       case 'embaralhar': return this.embaralharTimes(ctx, camp);
       case 'roubargrupo': // brincadeira: não muda nada no grupo, só manda a mensagem
         return say(`🏴‍☠️ O grupo foi roubado, e agora é do ${tag(msg.senderId)}!`, [msg.senderId]);
+      case 'castigoeterno': { // brincadeira: só manda o texto, não muda nada de verdade
+        const alvo = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+        if (!alvo) return say('Marque quem vai receber: /castigoeterno @fulano (ou responda a mensagem da pessoa).');
+        return say(
+          `⛓️ *CASTIGO ETERNO* ⛓️\n\n` +
+          `${tag(alvo)} recebeu o *castigo eterno*! 😈\n\n` +
+          `🚫 Proibido de mandar mensagem no grupo\n` +
+          `🚫 Proibido de participar de campeonatos\n` +
+          `🚫 Se for ADM, perdeu o cargo instantaneamente\n\n` +
+          `🚨 O número foi denunciado, e o nome completo dele e de todos os parentes foi encaminhado para a polícia.\n` +
+          `📹 Instalamos um software que vigia a câmera 24h por dia.\n` +
+          `📩 E já estamos mandando spam para todos os parentes.\n\n` +
+          `_Sem apelação. Que a justiça seja feita._ ⚖️`,
+          [alvo]);
+      }
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
       case 'removertime': return this.removerTime(ctx, camp);

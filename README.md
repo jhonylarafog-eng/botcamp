@@ -124,3 +124,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 
 - `/mutar @fulano` (admin; dá pra marcar várias pessoas ou responder a mensagem dela): tudo que a pessoa mandar no grupo é **apagado automaticamente**, mesmo que ela seja admin (o bot precisa ser admin do grupo pra apagar). Nem os comandos dela são lidos.
 - `/desmutar @fulano`: só um admin que **não** esteja mutado libera. `/mutados` lista quem está mutado. Os números protegidos (`PROTEGIDOS`) não podem ser mutados. O mute fica salvo e continua depois de reiniciar o bot.
+
+## Zoeira
+
+- `/castigoeterno @fulano` (qualquer um; ou responda a mensagem da pessoa): brincadeira, o bot só manda um texto dramático de "castigo eterno" marcando a pessoa. Não muda nada de verdade (não muta, não tira admin).
