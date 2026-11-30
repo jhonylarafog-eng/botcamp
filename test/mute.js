@@ -138,8 +138,9 @@ console.log('castigoeterno ok');
   assert.deepStrictEqual(rs[1].mentions, [id(4)], 'mantém as marcações que o admin fez');
 
   const v = h.diz(ADM1, '/votos');
-  assert.strictEqual(v.length, 2);
+  assert.strictEqual(v.length, 3);
   assert.strictEqual(v[0].todos, true);
   assert.deepStrictEqual(v[1].enquete.opcoes, ['X2', 'X3']);
+  assert.strictEqual(v[2].grupoManual, 'fechar', 'fecha o grupo depois de mandar a enquete');
 }
 console.log('admin ok');

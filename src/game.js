@@ -29,7 +29,7 @@ Depois é só *digitar o nome do time* pra entrar. Entrou, não sai mais
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
-/votos — (admin) manda uma enquete: X2 ou X3?
+/votos — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
 
 *Jogos* 🎮
 /quiz [N] [facil|misto] — (admin) quiz de futebol: o bot pergunta, o primeiro a acertar ganha ponto (padrão: 10 perguntas difíceis)
@@ -254,6 +254,7 @@ class Bot {
         return ctx.push([
           { chatId: msg.chatId, text: '🗳️ *VOTAÇÃO!* Vamos jogar X2 ou X3? Votem na enquete aqui embaixo 👇', mentions: [], todos: true },
           { chatId: msg.chatId, enquete: { nome: 'Vamos jogar X2 ou X3?', opcoes: ['X2', 'X3'] } },
+          { chatId: msg.chatId, grupoManual: 'fechar' }, // o grupo fecha durante a votação; um admin libera com /abrir
         ]);
       }
       case 'castigoeterno': { // brincadeira: só manda o texto, não muda nada de verdade
