@@ -7,6 +7,7 @@
 //   PORT        porta da página web. Padrão: 3000
 //   PREFIX      prefixo dos comandos. Padrão: /
 //   PROTEGIDOS  números blindados do /castigo, separados por vírgula. Ex.: 5511999998888,5511988887777
+//   DONOS       (opcional) números do dono, que autorizam os grupos do bot. Se não existir, usa PROTEGIDOS
 
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +24,7 @@ const { Bot } = require('./game');
 const { criarVigia } = require('./castigo_wa');
 const { criarBoasVindas } = require('./boasvindas');
 const { criarVendas } = require('./vendas/vendas');
+const { Grupos } = require('./grupos');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'dados');
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -38,6 +40,9 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const store = new Store(path.join(DATA_DIR, 'campeonatos.json'));
 const PROTEGIDOS = (process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
 const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS });
+// grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
+const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
+const grupos = new Grupos(store, { donos: DONOS });
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 
 // A biblioteca de criptografia (libsignal) despeja objetos de sessão — com chaves — nos logs a cada renovação.
@@ -252,6 +257,81 @@ async function jidPrivado(sock, chatId, id) {
   return String(tel || id).replace(/:\d+@/, '@');
 }
 
+// ---------- grupos autorizados ----------
+async function ehDonoDe(sock, chatId, id) {
+  return grupos.ehDono(await participanteDe(sock, chatId, id));
+}
+
+// ao ligar: lista os grupos do bot (no log) e, na primeira vez, autoriza todos os que já existem
+async function conferirGrupos(sock) {
+  if (!grupos.temDono) {
+    console.log('[grupos] regra desligada: nenhum número de dono configurado (DONOS ou PROTEGIDOS)');
+    return;
+  }
+  try {
+    const lista = Object.values(await sock.groupFetchAllParticipating())
+      .map((g) => ({ id: g.id, nome: g.subject || '', membros: (g.participants || []).length }));
+    const primeira = grupos.iniciar(lista);
+    const r = grupos.resumo(lista);
+    console.log(`[grupos] o bot está em ${r.total} grupo(s): ${r.autorizados} autorizado(s), ${r.sem} sem autorização${primeira ? ' (1ª conferência: todos os grupos que já existiam foram autorizados)' : ''}`);
+    for (const g of lista) console.log(`[grupos] ${grupos.dados.autorizados[g.id] ? 'autorizado' : 'SEM AUTORIZAÇÃO'} · ${g.nome || g.id} · ${g.membros} membros`);
+  } catch (e) {
+    console.error('[grupos] não consegui listar os grupos:', e.message);
+  }
+}
+
+// o dono manda /autorizar (libera o grupo) ou /desautorizar (o bot sai do grupo)
+async function comandoGrupo(sock, chatId, cmd) {
+  if (cmd === 'autorizar') {
+    let nome = '';
+    try { nome = (await sock.groupMetadata(chatId)).subject || ''; } catch (e) { /* sem o nome, tudo bem */ }
+    const novo = grupos.autorizar(chatId, { nome, por: 'dono' });
+    console.log(`[grupos] autorizado pelo dono: ${nome || chatId}`);
+    lembrarEnviado(await sock.sendMessage(chatId, { text: novo ? '✅ Grupo autorizado! Agora o bot funciona aqui.' : '✅ Este grupo já estava autorizado.' }));
+    return;
+  }
+  grupos.remover(chatId);
+  console.log(`[grupos] autorização removida pelo dono: ${chatId}`);
+  lembrarEnviado(await sock.sendMessage(chatId, { text: '👋 O dono tirou a autorização deste grupo. Estou saindo.' }));
+  await dormir(1500);
+  try { await sock.groupLeave(chatId); } catch (e) { console.error('[grupos] não consegui sair do grupo:', e.message); }
+}
+
+// o bot apareceu num grupo novo: quem adicionou? dono → autoriza · outra pessoa → o bot avisa e sai · não dá pra saber → fica quieto
+const entradasDecididas = new Set();
+const entradasAvisadas = new Set();
+async function entradaNoGrupo(sock, chatId, autor) {
+  if (!grupos.restrito || grupos.autorizado(chatId) || entradasDecididas.has(chatId)) return;
+  try {
+    const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]));
+    const limpo = autor ? String(autor).split('@')[0].split(':')[0] : '';
+    const formas = autor ? await participanteDe(sock, chatId, autor) : [];
+    const acao = grupos.decidirEntrada({
+      autorDono: !!autor && grupos.ehDono([autor, ...formas]),
+      autorEhBot: !!limpo && eu.has(limpo),
+      autorConhecido: !!autor,
+    });
+    if (acao === 'autorizar') {
+      entradasDecididas.add(chatId);
+      let nome = '';
+      try { nome = (await sock.groupMetadata(chatId)).subject || ''; } catch (e) { /* ok */ }
+      grupos.autorizar(chatId, { nome, por: 'dono (adicionou o bot)' });
+      console.log(`[grupos] adicionado pelo dono, autorizado: ${nome || chatId}`);
+    } else if (acao === 'sair') {
+      entradasDecididas.add(chatId);
+      console.log(`[grupos] adicionado por quem não é o dono, saindo: ${chatId}`);
+      lembrarEnviado(await sock.sendMessage(chatId, { text: '🚫 Este bot só funciona em grupos autorizados pelo dono. Estou saindo do grupo.' }));
+      await dormir(1500);
+      await sock.groupLeave(chatId);
+    } else if (acao === 'ignorar' && !entradasAvisadas.has(chatId)) {
+      entradasAvisadas.add(chatId);
+      console.log(`[grupos] entrei num grupo sem saber quem adicionou; fico quieto até o dono mandar /autorizar: ${chatId}`);
+    }
+  } catch (e) {
+    console.error('[grupos] erro ao tratar a entrada num grupo:', e.message);
+  }
+}
+
 // /fechar e /abrir (comandos de admin): muda a configuração do grupo e avisa o resultado
 async function mudarGrupoManual(sock, chatId, acao) {
   const fechar = acao === 'fechar';
@@ -447,6 +527,17 @@ async function processar(sock, m) {
   const senderId = m.key.participant || m.participant || (m.key.fromMe ? meuId : null);
   if (!senderId) return;
 
+  // grupos autorizados: o dono manda /autorizar e /desautorizar; em grupo sem autorização o bot ignora tudo
+  if (grupos.restrito) {
+    const t = (extrair(m.message).text || '').trim().toLowerCase();
+    const cmdGrupo = t.startsWith(PREFIX) ? t.slice(PREFIX.length).trim().split(/\s+/)[0] : '';
+    if (cmdGrupo === 'autorizar' || cmdGrupo === 'desautorizar') {
+      if (m.key.fromMe || await ehDonoDe(sock, chatId, senderId)) await comandoGrupo(sock, chatId, cmdGrupo);
+      return;
+    }
+    if (!grupos.autorizado(chatId)) return;
+  }
+
   // mutado: apaga a mensagem na hora e não deixa ela chegar em mais nada (comandos, contagem, votos...)
   if (!m.key.fromMe) {
     try {
@@ -571,6 +662,7 @@ async function conectar() {
       estado.aviso = 'Conectado ✅';
       console.log('✅ Conectado ao WhatsApp.');
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
+      dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
       if (!jogosRearmados) { jogosRearmados = true; bot.jogos.rearmar(); } // retoma os prazos de jogos que estavam rolando
     }
 
@@ -587,7 +679,17 @@ async function conectar() {
   });
 
   // alguém foi promovido a admin: se estiver de castigo, tira de novo (vale pra qualquer um que promover, inclusive outro bot)
+  // o bot foi adicionado a um grupo (pelo evento de participantes ou pela mensagem de aviso do grupo)
+  const euNoEvento = (lista) => {
+    const eu = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]);
+    return (lista || []).map((p) => (typeof p === 'string' ? p : p?.id)).filter(Boolean)
+      .some((p) => eu.includes(String(p).split('@')[0].split(':')[0]));
+  };
   sock.ev.on('group-participants.update', (ev) => {
+    if (ev.action === 'add' && euNoEvento(ev.participants)) entradaNoGrupo(sock, ev.id, ev.author);
+  });
+  sock.ev.on('group-participants.update', (ev) => {
+    if (!grupos.autorizado(ev.id)) return; // grupo sem autorização: sem boas-vindas
     // gente nova no grupo: foto + boas-vindas
     boasVindas.receber(sock, ev).catch((e) => console.error('[boas-vindas] erro:', e.message));
   });
@@ -600,6 +702,14 @@ async function conectar() {
   sock.ev.on('messages.upsert', ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
+      // aviso do próprio grupo: "fulano adicionou você" / "fulano criou o grupo" (descobre quem adicionou o bot)
+      if (m.messageStubType && m.key?.remoteJid?.endsWith('@g.us') && [20, 27, 31].includes(Number(m.messageStubType))) {
+        const params = (m.messageStubParameters || []).join(' ');
+        const eu = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]);
+        if (Number(m.messageStubType) === 20 || eu.some((n) => params.includes(n))) {
+          entradaNoGrupo(sock, m.key.remoteJid, m.participant || m.key.participant || '');
+        }
+      }
       fila = fila.then(() => processar(sock, m)).catch((e) => console.error('Erro na fila:', e));
     }
   });

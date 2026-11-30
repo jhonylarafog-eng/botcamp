@@ -131,3 +131,12 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 ## Zoeira
 
 - `/castigoeterno @fulano` (qualquer um; ou responda a mensagem da pessoa): brincadeira, o bot só manda um texto dramático de "castigo eterno" marcando a pessoa. Não muda nada de verdade (não muta, não tira admin).
+
+## Grupos autorizados (só o dono libera o bot)
+
+- O dono é quem tem o número em `DONOS` (se não existir, vale `PROTEGIDOS`). Sem nenhum número, a regra fica desligada.
+- Na primeira vez que o bot liga com a regra, **todos os grupos em que ele já está ficam autorizados** (nada quebra). Dali em diante, grupo novo precisa de autorização.
+- Se **o dono** adicionar o bot num grupo, o grupo é autorizado sozinho. Se **outra pessoa** adicionar, o bot avisa que só funciona em grupos do dono e **sai**. Se não der pra saber quem adicionou, o bot **fica quieto** (ignora tudo, sem boas-vindas) até o dono mandar `/autorizar` no grupo.
+- `/autorizar` (só o dono, dentro do grupo): libera o grupo. `/desautorizar` (só o dono): o bot avisa e sai do grupo.
+- Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
+- Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
