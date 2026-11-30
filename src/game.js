@@ -3,7 +3,7 @@
 // handle({ chatId, senderId, senderName, text, isAdmin }) -> [{ chatId, text, mentions }]
 
 const { COMPETICOES, MENU_LIGAS, TAMANHOS, MODOS, NOME_MODO, poolMega } = require('./clubs');
-const { norm, acharClube } = require('./text');
+const { norm, acharClube, clubesPorPrefixo } = require('./text');
 const rank = require('./rankings');
 const { Contagem } = require('./contagem');
 const { Puskas } = require('./puskas');
@@ -17,7 +17,7 @@ const AJUDA = `⚽ *Bot de Campeonato*
 /iniciarcampx1 /iniciarcampx2 /iniciarcampx3 — começa o camp. O bot pergunta a *liga* e *quantos clubes entram*; responda com o número
 (admin) /campabertox1 /campabertox2 /campabertox3 — *camp aberto*: ninguém escolhe time, é só digitar *vou jogar*. Quando fechar as vagas o bot sorteia os times, os clubes e os confrontos
 (admin) coloque *aleatorio* no final (ex.: /iniciarcampx3 aleatorio) — todo mundo escolhe um time e, quando encher, o bot embaralha todo mundo e sorteia os confrontos
-Depois é só *digitar o nome do time* pra entrar. Entrou, não sai mais
+Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar. Entrou, não sai mais
 /listacamp — times livres e preenchidos (marca quem está em cada time)
 (admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime)
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
@@ -957,6 +957,10 @@ class Bot {
     if (camp.aberto) return explicito ? say('No camp aberto não escolhe time: digite *vou jogar*.') : undefined;
     const clube = acharClube(texto, camp.clubes);
     if (!clube) {
+      const parecidos = clubesPorPrefixo(texto, camp.clubes);
+      if (parecidos.length > 1) { // as letras servem pra mais de um time: pede mais letras
+        return say(`🤔 Mais de um time começa assim: ${parecidos.map((c) => `*${c.nome}*`).join(', ')}. Escreva mais letras do nome!`);
+      }
       if (explicito) say('Não achei esse clube. Clubes disponíveis:\n\n' + this.formatClubes(camp));
       return;
     }

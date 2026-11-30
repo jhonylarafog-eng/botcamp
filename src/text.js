@@ -35,6 +35,17 @@ function tolerancia(len) {
   return 2;
 }
 
+const semEspaco = (s) => s.replace(/ /g, '');
+
+// Clubes cujo nome (ou apelido) COMEÇA com o que a pessoa escreveu (mínimo 3 letras).
+function clubesPorPrefixo(texto, clubes) {
+  const t = norm(texto);
+  const tt = semEspaco(t);
+  if (tt.length < 3 || t.length > 32 || t.split(' ').length > 4) return [];
+  return clubes.filter((cl) => [cl.nome, ...cl.apelidos].map(norm)
+    .some((n) => n.startsWith(t) || semEspaco(n).startsWith(tt)));
+}
+
 // Procura em `clubes` (da lista do campeonato) o que melhor combina com `texto`.
 // Retorna o clube ou null. Só aceita mensagens curtas, para não pegar conversa solta.
 function acharClube(texto, clubes) {
@@ -46,7 +57,10 @@ function acharClube(texto, clubes) {
     const nomes = [cl.nome, ...cl.apelidos].map(norm);
     if (nomes.includes(t)) return cl;
   }
-  // 2) erro de digitação pequeno
+  // 2) só o começo do nome (3 letras ou mais): vale se só um clube combina
+  const porPrefixo = clubesPorPrefixo(texto, clubes);
+  if (porPrefixo.length === 1) return porPrefixo[0];
+  // 3) erro de digitação pequeno
   let melhor = null;
   let melhorDist = Infinity;
   for (const cl of clubes) {
@@ -61,4 +75,4 @@ function acharClube(texto, clubes) {
   return melhor;
 }
 
-module.exports = { norm, levenshtein, acharClube };
+module.exports = { norm, levenshtein, acharClube, clubesPorPrefixo };
