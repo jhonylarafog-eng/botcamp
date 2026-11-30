@@ -252,6 +252,25 @@ async function jidPrivado(sock, chatId, id) {
   return String(tel || id).replace(/:\d+@/, '@');
 }
 
+// /fechar e /abrir (comandos de admin): muda a configuração do grupo e avisa o resultado
+async function mudarGrupoManual(sock, chatId, acao) {
+  const fechar = acao === 'fechar';
+  try {
+    const meta = await sock.groupMetadata(chatId);
+    if (!!meta.announce === fechar) {
+      lembrarEnviado(await sock.sendMessage(chatId, { text: fechar ? '🔒 O grupo já está fechado.' : '🔓 O grupo já está aberto.' }));
+      return;
+    }
+    await sock.groupSettingUpdate(chatId, fechar ? 'announcement' : 'not_announcement');
+    lembrarEnviado(await sock.sendMessage(chatId, { text: fechar
+      ? '🔒 *Grupo fechado!* Só os admins podem mandar mensagem. Pra liberar: /abrir'
+      : '🔓 *Grupo aberto!* Todo mundo pode mandar mensagem de novo.' }));
+  } catch (e) {
+    console.error(`Não consegui ${fechar ? 'fechar' : 'abrir'} o grupo:`, e.message);
+    lembrarEnviado(await sock.sendMessage(chatId, { text: `⚠️ Não consegui ${fechar ? 'fechar' : 'abrir'} o grupo. O bot precisa ser admin do grupo.` }));
+  }
+}
+
 let filaEnvio = Promise.resolve();
 function enviarRespostas(sock, respostas) {
   const vez = filaEnvio.then(() => enviarLote(sock, respostas));
@@ -266,6 +285,16 @@ async function enviarLote(sock, respostas) {
     for (const r of respostas) {
       if (r.grupo) { await mudarGrupo(sock, r.chatId, r.grupo, estadoGrupo); continue; }
       if (r.castigo) { await aplicarCastigo(sock, r.chatId, r.castigo); continue; }
+      if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual); continue; }
+      if (r.apagar) { // apaga a mensagem do admin (precisa ser admin do grupo)
+        try { await sock.sendMessage(r.chatId, { delete: r.apagar }); }
+        catch (e) { console.error('Não consegui apagar a mensagem:', e.message); }
+        continue;
+      }
+      if (r.enquete) { // enquete nativa do WhatsApp (uma opção por pessoa)
+        lembrarEnviado(await sock.sendMessage(r.chatId, { poll: { name: r.enquete.nome, values: r.enquete.opcoes, selectableCount: 1 } }));
+        continue;
+      }
       if (r.privadoPara) {
         // mensagem no privado de um jogador; se não conseguir, avisa no grupo
         try {
@@ -475,7 +504,7 @@ async function processar(sock, m) {
   }
   const respostas = bot.handle({
     chatId, senderId, senderName: m.pushName, text, isAdmin,
-    id: m.key.id, temImagem, mentions, quoted, video, videoErro, formas,
+    id: m.key.id, chave: m.key, temImagem, mentions, quoted, video, videoErro, formas,
   });
   await enviarRespostas(sock, respostas);
 }

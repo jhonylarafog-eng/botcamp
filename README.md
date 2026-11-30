@@ -124,6 +124,9 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 
 - `/mutar @fulano` (admin; dá pra marcar várias pessoas ou responder a mensagem dela): tudo que a pessoa mandar no grupo é **apagado automaticamente**, mesmo que ela seja admin (o bot precisa ser admin do grupo pra apagar). Nem os comandos dela são lidos.
 - `/desmutar @fulano`: só um admin que **não** esteja mutado libera. `/mutados` lista quem está mutado. Os números protegidos (`PROTEGIDOS`) não podem ser mutados. O mute fica salvo e continua depois de reiniciar o bot.
+- `/fechar` e `/abrir` (admin): fecha o grupo (só admin fala) ou abre de novo. O bot precisa ser admin do grupo; se já estiver como pedido, ele avisa.
+- `/marcar texto` (admin): o bot apaga a mensagem do admin e reenvia o mesmo texto marcando todo mundo do grupo (marcação oculta). Pra apagar, o bot precisa ser admin do grupo; senão a original fica e só o reenvio sai.
+- `/votos` (admin): marca todo mundo e manda uma enquete do WhatsApp: *Vamos jogar X2 ou X3?* (os votos aparecem na própria enquete).
 
 ## Zoeira
 

@@ -202,7 +202,7 @@ assert.match(diz(U(1), '/puskas hall').t, /Quem já ganhou/); // o hall continua
 assert.match(diz(ADMIN, '/puskas limpar', {}, true).t, /Nada pra limpar/);
 
 // a Bola de Ouro foi removida: /encerrar sozinho e os comandos dela não fazem nada
-for (const c of ['/encerrar', '/bolaouro Temporada 1', '/votar @a @b @c', '/votos', '/hall', '/cancelarvotacao']) {
+for (const c of ['/encerrar', '/bolaouro Temporada 1', '/votar @a @b @c', '/hall', '/cancelarvotacao']) {
   assert.strictEqual(diz(ADMIN, c, {}, true).t, '', `${c} deveria ser ignorado`);
 }
 

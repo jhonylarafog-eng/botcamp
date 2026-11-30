@@ -27,6 +27,9 @@ Depois é só *digitar o nome do time* pra entrar. Entrou, não sai mais
 *Moderação*
 /mutar @fulano — (admin) tudo que a pessoa mandar no grupo é apagado automaticamente, mesmo sendo admin (dá pra marcar várias, ou responder a mensagem dela)
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
+/fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
+/marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
+/votos — (admin) manda uma enquete: X2 ou X3?
 
 *Jogos* 🎮
 /quiz [N] [facil|misto] — (admin) quiz de futebol: o bot pergunta, o primeiro a acertar ganha ponto (padrão: 10 perguntas difíceis)
@@ -234,6 +237,25 @@ class Bot {
       case 'embaralhar': return this.embaralharTimes(ctx, camp);
       case 'roubargrupo': // brincadeira: não muda nada no grupo, só manda a mensagem
         return say(`🏴‍☠️ O grupo foi roubado, e agora é do ${tag(msg.senderId)}!`, [msg.senderId]);
+      case 'fechar': case 'abrir': { // admin: fecha o grupo (só admin fala) ou abre de novo; o bot precisa ser admin
+        if (!msg.isAdmin) return say('Só admin usa isso.');
+        return ctx.push([{ chatId: msg.chatId, grupoManual: cmd }]);
+      }
+      case 'marcar': { // admin: apaga a mensagem dele e reenvia o texto marcando todo mundo do grupo
+        if (!msg.isAdmin) return say('Só admin usa isso.');
+        if (!args) return say('Escreva a mensagem depois do comando. Ex.: /marcar bora jogar X2 hoje à noite');
+        const rs = [];
+        if (msg.chave) rs.push({ chatId: msg.chatId, apagar: msg.chave });
+        rs.push({ chatId: msg.chatId, text: args, mentions: [...(msg.mentions || [])], todos: true });
+        return ctx.push(rs);
+      }
+      case 'votos': case 'enquete': { // admin: enquete no grupo pra escolher o modo do jogo
+        if (!msg.isAdmin) return say('Só admin usa isso.');
+        return ctx.push([
+          { chatId: msg.chatId, text: '🗳️ *VOTAÇÃO!* Vamos jogar X2 ou X3? Votem na enquete aqui embaixo 👇', mentions: [], todos: true },
+          { chatId: msg.chatId, enquete: { nome: 'Vamos jogar X2 ou X3?', opcoes: ['X2', 'X3'] } },
+        ]);
+      }
       case 'castigoeterno': { // brincadeira: só manda o texto, não muda nada de verdade
         const alvo = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
         if (!alvo) return say('Marque quem vai receber: /castigoeterno @fulano (ou responda a mensagem da pessoa).');

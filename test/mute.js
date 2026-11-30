@@ -118,3 +118,28 @@ console.log('✅ mute: ok');
   assert.deepStrictEqual(rs2[0].mentions, [id(5)]);
 }
 console.log('castigoeterno ok');
+
+// ---------- /fechar, /abrir, /marcar, /votos (admin) ----------
+{
+  const h = novo();
+  for (const c of ['/fechar', '/abrir', '/marcar oi', '/votos']) {
+    assert.match(h.txt(h.diz(MEMBRO, c)), /Só admin/, `${c} só pra admin`);
+  }
+  assert.deepStrictEqual(h.diz(ADM1, '/fechar').map((r) => r.grupoManual), ['fechar']);
+  assert.deepStrictEqual(h.diz(ADM1, '/abrir').map((r) => r.grupoManual), ['abrir']);
+
+  assert.match(h.txt(h.diz(ADM1, '/marcar')), /Escreva a mensagem/);
+  const chave = { id: 'ABC', remoteJid: CHAT, participant: ADM1 };
+  const rs = h.diz(ADM1, '/marcar Bora jogar X2\nhoje às 21h @a', { chave, mentions: [id(4)] });
+  assert.strictEqual(rs.length, 2);
+  assert.strictEqual(rs[0].apagar, chave, 'apaga a mensagem original primeiro');
+  assert.strictEqual(rs[1].text, 'Bora jogar X2\nhoje às 21h @a', 'reenvia o texto igual (com quebra de linha)');
+  assert.strictEqual(rs[1].todos, true);
+  assert.deepStrictEqual(rs[1].mentions, [id(4)], 'mantém as marcações que o admin fez');
+
+  const v = h.diz(ADM1, '/votos');
+  assert.strictEqual(v.length, 2);
+  assert.strictEqual(v[0].todos, true);
+  assert.deepStrictEqual(v[1].enquete.opcoes, ['X2', 'X3']);
+}
+console.log('admin ok');
