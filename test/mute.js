@@ -119,10 +119,10 @@ console.log('✅ mute: ok');
 }
 console.log('castigoeterno ok');
 
-// ---------- /fechar, /abrir, /marcar, /votos (admin) ----------
+// ---------- /fechar, /abrir, /marcar, /votacao (admin) ----------
 {
   const h = novo();
-  for (const c of ['/fechar', '/abrir', '/marcar oi', '/votos']) {
+  for (const c of ['/fechar', '/abrir', '/marcar oi', '/votacao']) {
     assert.match(h.txt(h.diz(MEMBRO, c)), /Só admin/, `${c} só pra admin`);
   }
   assert.deepStrictEqual(h.diz(ADM1, '/fechar').map((r) => r.grupoManual), ['fechar']);
@@ -137,7 +137,7 @@ console.log('castigoeterno ok');
   assert.strictEqual(rs[1].todos, true);
   assert.deepStrictEqual(rs[1].mentions, [id(4)], 'mantém as marcações que o admin fez');
 
-  const v = h.diz(ADM1, '/votos');
+  const v = h.diz(ADM1, '/votacao');
   assert.strictEqual(v.length, 3);
   assert.strictEqual(v[0].todos, true);
   assert.deepStrictEqual(v[1].enquete.opcoes, ['X2', 'X3']);

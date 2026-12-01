@@ -30,7 +30,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
-/votos — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
+/votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
 /ban @fulano [motivo] — (admin) tira a pessoa do grupo
 /advertencia @fulano motivo — (admin) advertência por escrito · /advertencias — lista · /removeradvertencia @fulano — tira a última
 
@@ -254,7 +254,7 @@ class Bot {
         rs.push({ chatId: msg.chatId, text: args, mentions: [...(msg.mentions || [])], todos: true });
         return ctx.push(rs);
       }
-      case 'votos': case 'enquete': { // admin: enquete no grupo pra escolher o modo do jogo
+      case 'votacao': case 'enquete': { // admin: enquete no grupo pra escolher o modo do jogo
         if (!msg.isAdmin) return say('Só admin usa isso.');
         return ctx.push([
           { chatId: msg.chatId, text: '🗳️ *VOTAÇÃO!* Vamos jogar X2 ou X3? Votem na enquete aqui embaixo 👇', mentions: [], todos: true },

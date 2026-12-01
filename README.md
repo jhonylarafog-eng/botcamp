@@ -126,7 +126,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/desmutar @fulano`: só um admin que **não** esteja mutado libera. `/mutados` lista quem está mutado. Os números protegidos (`PROTEGIDOS`) não podem ser mutados. O mute fica salvo e continua depois de reiniciar o bot.
 - `/fechar` e `/abrir` (admin): fecha o grupo (só admin fala) ou abre de novo. O bot precisa ser admin do grupo; se já estiver como pedido, ele avisa.
 - `/marcar texto` (admin): o bot apaga a mensagem do admin e reenvia o mesmo texto marcando todo mundo do grupo (marcação oculta). Pra apagar, o bot precisa ser admin do grupo; senão a original fica e só o reenvio sai.
-- `/votos` (admin): marca todo mundo e manda uma enquete do WhatsApp: *Vamos jogar X2 ou X3?* e **fecha o grupo** (só admin fala; um admin libera com `/abrir`). Os votos aparecem na própria enquete.
+- `/votacao` (admin): marca todo mundo e manda uma enquete do WhatsApp: *Vamos jogar X2 ou X3?* e **fecha o grupo** (só admin fala; um admin libera com `/abrir`). Os votos aparecem na própria enquete.
 
 - `/ban @fulano [motivo]` (admin; ou responda a mensagem da pessoa): tira a pessoa do grupo. O bot precisa ser admin e não consegue tirar o criador do grupo. Números protegidos não podem ser banidos.
 - `/advertencia @fulano motivo` (admin): advertência **por escrito**: o bot publica o motivo, quem aplicou, a data e o total. O motivo é obrigatório. `/advertencias` lista quem tem advertência (marcando as pessoas) e `/advertencias @fulano` mostra o histórico. `/removeradvertencia @fulano` (admin) tira a última. Fica salvo.
