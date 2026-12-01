@@ -660,6 +660,7 @@ async function conectar() {
       estado.codigo = null;
       estado.qr = null;
       estado.aviso = 'Conectado ✅';
+      falhasSeguidas = 0;
       console.log('✅ Conectado ao WhatsApp.');
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
       dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
@@ -715,13 +716,21 @@ async function conectar() {
   });
 }
 
+// espera crescente entre as tentativas (3s, 6s, 12s... no máximo 5 min), pra não ficar insistindo no WhatsApp quando ele recusa a conexão
+let falhasSeguidas = 0;
+function esperaReconexao(falhas) {
+  return Math.min(3000 * 2 ** Math.max(0, falhas - 1), 300_000);
+}
 function agendarReconexao() {
   if (reconectando) return;
   reconectando = true;
+  falhasSeguidas += 1;
+  const espera = esperaReconexao(falhasSeguidas);
+  if (falhasSeguidas > 3) console.log(`Nova tentativa de conexão em ${Math.round(espera / 1000)}s (falha seguida nº ${falhasSeguidas})`);
   setTimeout(async () => {
     reconectando = false;
     try { await conectar(); } catch (e) { console.error('Falha ao reconectar:', e); agendarReconexao(); }
-  }, 3000);
+  }, espera);
 }
 
 // ---------- página web ----------
