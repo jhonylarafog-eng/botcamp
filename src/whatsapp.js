@@ -17,7 +17,7 @@ const pino = require('pino');
 const baileys = require('@whiskeysockets/baileys');
 
 const makeWASocket = baileys.default || baileys.makeWASocket;
-const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, jidNormalizedUser, downloadMediaMessage, makeCacheableSignalKeyStore } = baileys;
+const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, Browsers, jidNormalizedUser, downloadMediaMessage, makeCacheableSignalKeyStore } = baileys;
 
 const { Store } = require('./store');
 const { Bot } = require('./game');
@@ -601,13 +601,36 @@ async function processar(sock, m) {
 }
 
 // ---------- conexão ----------
+// O WhatsApp recusa (erro 405) versões antigas do WhatsApp Web. A biblioteca fixa uma versão que envelhece,
+// então o bot procura a versão atual e, se der 405, tenta as outras opções, uma por tentativa.
+const VERSAO_RESERVA = [2, 3000, 1047506285];
+let versaoIdx = 0;
+let versaoAtual = null;
+let versaoBoa = null; // a última versão com que a conexão abriu de verdade
+async function listarVersoes() {
+  const lista = [];
+  const add = (v) => { if (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && !lista.some((x) => x.join('.') === v.join('.'))) lista.push(v); };
+  add(versaoBoa);
+  add((process.env.WA_VERSION || '').split(/[.,\s]+/).filter(Boolean).map(Number)); // opcional: força uma versão, ex.: 2.3000.1047506285
+  try {
+    const r = await fetchLatestWaWebVersion({ timeout: 10000, headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' } });
+    if (r && r.isLatest) add(r.version);
+  } catch (e) { /* segue com as outras */ }
+  try {
+    const r = await fetchLatestBaileysVersion();
+    add(r.version);
+  } catch (e) { /* segue com as outras */ }
+  add(VERSAO_RESERVA);
+  return lista;
+}
+
 async function conectar() {
   const authDir = path.join(DATA_DIR, 'auth');
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
-  let version;
-  try {
-    ({ version } = await fetchLatestBaileysVersion());
-  } catch (e) { /* usa a versão padrão da biblioteca */ }
+  const versoes = await listarVersoes();
+  const version = versoes[versaoIdx % versoes.length];
+  versaoAtual = version;
+  console.log(`Versão do WhatsApp Web usada: ${version.join('.')} (opção ${(versaoIdx % versoes.length) + 1} de ${versoes.length})`);
 
   const sock = makeWASocket({
     version,
@@ -661,6 +684,8 @@ async function conectar() {
       estado.qr = null;
       estado.aviso = 'Conectado ✅';
       falhasSeguidas = 0;
+      versaoBoa = versaoAtual;
+      versaoIdx = 0;
       console.log('✅ Conectado ao WhatsApp.');
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
       dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
@@ -671,6 +696,7 @@ async function conectar() {
       estado.conectado = false;
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('Conexão fechada. Código:', code);
+      if (code === 405) versaoIdx += 1; // recusou a conexão: a próxima tentativa usa outra versão do WhatsApp Web
       if (code === DisconnectReason.loggedOut) {
         estado.aviso = 'Sessão encerrada no WhatsApp. Gerando novo pareamento...';
         fs.rmSync(authDir, { recursive: true, force: true });
