@@ -14,7 +14,7 @@ Bot que organiza campeonatos **X1, X2 e X3** em grupos de WhatsApp. O jogo roda 
 6. Fim do jogo: `/placar 3x1` (seu time primeiro) e o adversário confirma com `/confirmar`. Empate: `/placar 2x2 pen 4x3`
 7. Cada jogador registra `/gols N` e `/assist N` da última partida
 
-Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/perfil`.
+Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`.
 
 Admins do grupo (ou quem iniciou o campeonato) podem usar `/comecar`, `/cancelar` e `/forcar`.
 
@@ -146,6 +146,6 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 
 ## Marcações e sorteios
 
-- Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/perfil`, listas de times) **marcam as pessoas** que aparecem.
+- Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, listas de times) **marcam as pessoas** que aparecem.
 - Quando o camp chega na hora de escolher o time, o bot **abre o grupo** (se estiver fechado) e **marca todo mundo** na mensagem das inscrições.
 - `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).

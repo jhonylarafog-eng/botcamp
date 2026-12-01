@@ -74,7 +74,7 @@ function novo(seedIni = 7) {
     2: { id: 2, chatId: CHAT, estado: 'finalizada', vencedor: 'A', timeA: { clube: 'A', jogadores: [id(5), id(6)] }, timeB: { clube: 'B', jogadores: [id(7), id(8)] }, stats: {} },
   };
   store.data.campeonatos = { 9: { id: 9, chatId: CHAT, status: 'fim', campeaoJogadores: [id(5), id(6)], viceJogadores: [id(7), id(8)] } };
-  for (const c of ['/ranking', '/trofeus', '/artilharia', '/derrotas', '/duplas', '/perfil']) {
+  for (const c of ['/ranking', '/trofeus', '/artilharia', '/derrotas', '/duplas', '/meuperfil']) {
     const rs = h.diz(id(5), c);
     const t = h.txt(rs);
     const marcados = rs.flatMap((r) => r.mentions || []);

@@ -60,7 +60,7 @@ Quem ganhou pode falar *ganhei* ou /vitoria: o bot pergunta aos admins se está 
 
 *Rankings*
 /ranking /trofeus /artilharia
-/derrotas /duplas /trios /perfil
+/derrotas /duplas /trios /meuperfil
 
 *Contagem de gols e assistências*
 Mande o *print* do fim da partida e escreva: _fiz 2 gols, dei 1 assistência_
@@ -323,7 +323,7 @@ class Bot {
       case 'derrotas': return this.dizRank(ctx, (m) => rank.derrotas(this.store, msg.chatId, m));
       case 'duplas': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 2, m));
       case 'trios': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 3, m));
-      case 'perfil': return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, msg.senderId, m));
+      case 'meuperfil': return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, msg.senderId, m));
       // contagem de gols e assistências (com print)
       case 'reg': case 'registrar': return this.contagem.reg(ctx, args);
       case 'ok': return this.contagem.ok(ctx);

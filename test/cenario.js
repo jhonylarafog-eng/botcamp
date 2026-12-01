@@ -113,7 +113,7 @@ diz('ana', '/trofeus');
 diz('ana', '/artilharia');
 diz('ana', '/assistencias');
 diz('ana', '/derrotas');
-diz('ana', '/perfil');
+diz('ana', '/meuperfil');
 assert.match(ultimas[0].text, /ELO/);
 assert.match(store.data.campeonatos[1].campeao, /./);
 
