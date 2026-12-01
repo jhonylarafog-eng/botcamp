@@ -11,6 +11,9 @@ function nomeDe(store, id) {
   return j ? j.nome : id.split('@')[0];
 }
 
+// marca a pessoa no texto (@número) e guarda o id em `mencoes` pra o bot marcar de verdade
+const marca = (id, mencoes) => { if (mencoes && !mencoes.includes(id)) mencoes.push(id); return `@${String(id).split('@')[0].split(':')[0]}`; };
+
 function calcular(store, chatId) {
   const jog = {};
   const combos = {};
@@ -69,64 +72,64 @@ function lista(titulo, linhas, vazio) {
   return `${titulo}\n\n${linhas.join('\n')}`;
 }
 
-function top(store, chatId, { titulo, valor, filtro, ordenar, vazio, limite = 10 }) {
+function top(store, chatId, { titulo, valor, filtro, ordenar, vazio, limite = 10 }, mencoes) {
   const { jog } = calcular(store, chatId);
   const itens = Object.values(jog).filter(filtro).sort(ordenar).slice(0, limite);
-  const linhas = itens.map((g, i) => `${medalha(i)} ${nomeDe(store, g.id)} — ${valor(g)}`);
+  const linhas = itens.map((g, i) => `${medalha(i)} ${marca(g.id, mencoes)} — ${valor(g)}`);
   return lista(titulo, linhas, vazio);
 }
 
-function rankingElo(store, chatId) {
+function rankingElo(store, chatId, mencoes) {
   return top(store, chatId, {
     titulo: '📊 *Ranking geral (ELO)*',
     valor: (g) => `${Math.round(g.elo)} pts (${g.v}V ${g.d}D)`,
     filtro: (g) => g.jogos > 0,
     ordenar: (a, b) => b.elo - a.elo || b.jogos - a.jogos,
     vazio: 'Ainda não teve nenhuma partida finalizada.',
-  });
+  }, mencoes);
 }
 
-function trofeus(store, chatId) {
+function trofeus(store, chatId, mencoes) {
   return top(store, chatId, {
     titulo: '🏆 *Troféus*',
     valor: (g) => `${g.titulos} 🏆${g.vices ? ` | ${g.vices} vice` : ''}`,
     filtro: (g) => g.titulos > 0 || g.vices > 0,
     ordenar: (a, b) => b.titulos - a.titulos || b.vices - a.vices,
     vazio: 'Nenhum campeonato terminou ainda.',
-  });
+  }, mencoes);
 }
 
-function artilharia(store, chatId) {
+function artilharia(store, chatId, mencoes) {
   return top(store, chatId, {
     titulo: '⚽ *Artilharia*',
     valor: (g) => `${g.gols} gols em ${g.jogos} jogos`,
     filtro: (g) => g.gols > 0,
     ordenar: (a, b) => b.gols - a.gols || a.jogos - b.jogos,
     vazio: 'Ninguém registrou gols ainda. Use /gols N depois da partida.',
-  });
+  }, mencoes);
 }
 
-function assistencias(store, chatId) {
+function assistencias(store, chatId, mencoes) {
   return top(store, chatId, {
     titulo: '🎯 *Assistências*',
     valor: (g) => `${g.assist} assist. em ${g.jogos} jogos`,
     filtro: (g) => g.assist > 0,
     ordenar: (a, b) => b.assist - a.assist || a.jogos - b.jogos,
     vazio: 'Ninguém registrou assistências ainda. Use /assist N depois da partida.',
-  });
+  }, mencoes);
 }
 
-function derrotas(store, chatId) {
+function derrotas(store, chatId, mencoes) {
   return top(store, chatId, {
     titulo: '💔 *Mais derrotas (os "fregueses")*',
     valor: (g) => `${g.d} derrotas em ${g.jogos} jogos`,
     filtro: (g) => g.d > 0,
     ordenar: (a, b) => b.d - a.d || b.jogos - a.jogos,
     vazio: 'Ninguém perdeu ainda.',
-  });
+  }, mencoes);
 }
 
-function combos(store, chatId, tamanho) {
+function combos(store, chatId, tamanho, mencoes) {
   const nomeTipo = tamanho === 3 ? 'trio' : 'dupla';
   const { combos: cs } = calcular(store, chatId);
   const elegiveis = Object.values(cs)
@@ -137,7 +140,7 @@ function combos(store, chatId, tamanho) {
     return `🤝 *Melhor e pior ${nomeTipo}*\n\nAinda não tem ${nomeTipo} com ${MIN_JOGOS_COMBO}+ jogos juntos.`;
   }
   const fmt = (c) => {
-    const nomes = c.ids.map((id) => nomeDe(store, id)).join(' + ');
+    const nomes = c.ids.map((id) => marca(id, mencoes)).join(' + ');
     return `${nomes} — ${Math.round(c.taxa * 100)}% (${c.v}V ${c.jogos - c.v}D)`;
   };
   const melhores = [...elegiveis].sort((a, b) => b.taxa - a.taxa || b.jogos - a.jogos);
@@ -151,13 +154,13 @@ function combos(store, chatId, tamanho) {
   return txt;
 }
 
-function perfil(store, chatId, id) {
+function perfil(store, chatId, id, mencoes) {
   const { jog } = calcular(store, chatId);
   const g = jog[id];
-  const nome = nomeDe(store, id);
-  if (!g) return `📇 *${nome}*\n\nAinda sem partidas finalizadas.`;
+  const nome = marca(id, mencoes);
+  if (!g) return `📇 ${nome}\n\nAinda sem partidas finalizadas.`;
   return (
-    `📇 *${nome}*\n\n` +
+    `📇 ${nome}\n\n` +
     `📊 ELO: ${Math.round(g.elo)}\n` +
     `🎮 Jogos: ${g.jogos} (${g.v}V ${g.d}D)\n` +
     `🏆 Títulos: ${g.titulos} | 🥈 Vices: ${g.vices}\n` +

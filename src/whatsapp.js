@@ -332,16 +332,49 @@ async function entradaNoGrupo(sock, chatId, autor) {
   }
 }
 
+// /ban (comando de admin): tira a pessoa do grupo. O bot precisa ser admin e não consegue tirar o dono (criador) do grupo.
+async function banirDoGrupo(sock, chatId, d) {
+  const limpo = (x) => String(x || '').split('@')[0].split(':')[0];
+  const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map(limpo));
+  let meta = null;
+  try { meta = await sock.groupMetadata(chatId); } catch (e) { /* sem a lista, cai nas falhas */ }
+  const banidos = []; const falhas = []; const ausentes = [];
+  for (const a of d.alvos) {
+    const nums = new Set([a.id, ...(a.formas || [])].map(limpo));
+    const p = meta && meta.participants.find((x) => [x.id, x.lid, x.jid, x.phoneNumber].filter(Boolean).some((f) => nums.has(limpo(f))));
+    if (!p) { ausentes.push(a.id); continue; }
+    if (eu.has(limpo(p.id))) { falhas.push(a.id); continue; }
+    try {
+      const r = await sock.groupParticipantsUpdate(chatId, [p.id], 'remove');
+      const st = String(r && r[0] && r[0].status || '');
+      (!st || st === '200' ? banidos : falhas).push(a.id);
+    } catch (e) {
+      console.error('Não consegui banir:', e.message);
+      falhas.push(a.id);
+    }
+  }
+  const tag = (id) => '@' + limpo(id);
+  const partes = [];
+  if (banidos.length) {
+    partes.push(`🚫 ${banidos.map(tag).join(' ')} ${banidos.length > 1 ? 'foram banidos' : 'foi banido'} do grupo por ${tag(d.por)}.` + (d.motivo ? `\n📝 Motivo: ${d.motivo}` : ''));
+  }
+  if (falhas.length) partes.push(`⚠️ Não consegui banir ${falhas.map(tag).join(' ')}. O bot precisa ser admin do grupo, e ninguém tira o criador do grupo.`);
+  if (ausentes.length) partes.push(`${ausentes.map(tag).join(' ')} não ${ausentes.length > 1 ? 'estão' : 'está'} no grupo.`);
+  lembrarEnviado(await sock.sendMessage(chatId, { text: partes.join('\n\n'), mentions: [...banidos, ...falhas, ...ausentes, d.por] }));
+}
+
 // /fechar e /abrir (comandos de admin): muda a configuração do grupo e avisa o resultado
-async function mudarGrupoManual(sock, chatId, acao) {
+async function mudarGrupoManual(sock, chatId, acao, silencioso = false) {
   const fechar = acao === 'fechar';
   try {
     const meta = await sock.groupMetadata(chatId);
     if (!!meta.announce === fechar) {
+      if (silencioso) return; // já estava como queria: não precisa avisar
       lembrarEnviado(await sock.sendMessage(chatId, { text: fechar ? '🔒 O grupo já está fechado.' : '🔓 O grupo já está aberto.' }));
       return;
     }
     await sock.groupSettingUpdate(chatId, fechar ? 'announcement' : 'not_announcement');
+    if (silencioso) return; // o próprio aviso que vem junto já conta
     lembrarEnviado(await sock.sendMessage(chatId, { text: fechar
       ? '🔒 *Grupo fechado!* Só os admins podem mandar mensagem. Pra liberar: /abrir'
       : '🔓 *Grupo aberto!* Todo mundo pode mandar mensagem de novo.' }));
@@ -365,7 +398,8 @@ async function enviarLote(sock, respostas) {
     for (const r of respostas) {
       if (r.grupo) { await mudarGrupo(sock, r.chatId, r.grupo, estadoGrupo); continue; }
       if (r.castigo) { await aplicarCastigo(sock, r.chatId, r.castigo); continue; }
-      if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual); continue; }
+      if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual, !!r.silencioso); continue; }
+      if (r.banir) { await banirDoGrupo(sock, r.chatId, r.banir); continue; }
       if (r.apagar) { // apaga a mensagem do admin (precisa ser admin do grupo)
         try { await sock.sendMessage(r.chatId, { delete: r.apagar }); }
         catch (e) { console.error('Não consegui apagar a mensagem:', e.message); }
@@ -587,7 +621,8 @@ async function processar(sock, m) {
   }
   // /mutar e /desmutar: descobre todas as formas de id (número, LID...) das pessoas marcadas
   let formas = null;
-  if (comando && /^\S{1}(des)?mutar(\s|$)/i.test(text.trim())) {
+  const semAcento = text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (comando && /^\S{1}((des)?mutar|ban|banir|adv|advertir|advertencias?|advs|removeradvertencia|tiraradvertencia)(\s|$)/i.test(semAcento)) {
     formas = {};
     for (const id of [...(mentions || []), quoted && quoted.senderId].filter(Boolean)) {
       formas[String(id).split('@')[0].split(':')[0]] = await participanteDe(sock, chatId, id);

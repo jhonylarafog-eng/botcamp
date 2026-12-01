@@ -128,6 +128,9 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/marcar texto` (admin): o bot apaga a mensagem do admin e reenvia o mesmo texto marcando todo mundo do grupo (marcação oculta). Pra apagar, o bot precisa ser admin do grupo; senão a original fica e só o reenvio sai.
 - `/votos` (admin): marca todo mundo e manda uma enquete do WhatsApp: *Vamos jogar X2 ou X3?* e **fecha o grupo** (só admin fala; um admin libera com `/abrir`). Os votos aparecem na própria enquete.
 
+- `/ban @fulano [motivo]` (admin; ou responda a mensagem da pessoa): tira a pessoa do grupo. O bot precisa ser admin e não consegue tirar o criador do grupo. Números protegidos não podem ser banidos.
+- `/advertencia @fulano motivo` (admin): advertência **por escrito**: o bot publica o motivo, quem aplicou, a data e o total. O motivo é obrigatório. `/advertencias` lista quem tem advertência (marcando as pessoas) e `/advertencias @fulano` mostra o histórico. `/removeradvertencia @fulano` (admin) tira a última. Fica salvo.
+
 ## Zoeira
 
 - `/castigoeterno @fulano` (qualquer um; ou responda a mensagem da pessoa): brincadeira, o bot só manda um texto dramático de "castigo eterno" marcando a pessoa. Não muda nada de verdade (não muta, não tira admin).
@@ -140,3 +143,9 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/autorizar` (só o dono, dentro do grupo): libera o grupo. `/desautorizar` (só o dono): o bot avisa e sai do grupo.
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
+
+## Marcações e sorteios
+
+- Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/perfil`, listas de times) **marcam as pessoas** que aparecem.
+- Quando o camp chega na hora de escolher o time, o bot **abre o grupo** (se estiver fechado) e **marca todo mundo** na mensagem das inscrições.
+- `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).

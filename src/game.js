@@ -10,6 +10,7 @@ const { Puskas } = require('./puskas');
 const { Castigo } = require('./castigo');
 const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
+const { Punicoes } = require('./punicoes');
 
 const AJUDA = `⚽ *Bot de Campeonato*
 
@@ -30,6 +31,8 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
 /votos — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
+/ban @fulano [motivo] — (admin) tira a pessoa do grupo
+/advertencia @fulano motivo — (admin) advertência por escrito · /advertencias — lista · /removeradvertencia @fulano — tira a última
 
 *Jogos* 🎮
 /quiz [N] [facil|misto] — (admin) quiz de futebol: o bot pergunta, o primeiro a acertar ganha ponto (padrão: 10 perguntas difíceis)
@@ -94,6 +97,7 @@ class Bot {
     this.castigo = new Castigo(store, { agora, protegidos });
     this.contagem = new Contagem(store, { prefix });
     this.jogos = new Jogos(store, { rng, agora }); // Quiz, Cidade Dorme, Adivinha o Lugar
+    this.punicoes = new Punicoes(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /ban e advertências
     this.mute = new Mute(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /mutar: apaga tudo que a pessoa mandar
   }
 
@@ -189,6 +193,7 @@ class Bot {
     const votarJunto = cmd.match(/^votarpuskas(\d+)$/);
     if (votarJunto) return this.puskas.votarTexto(ctx, votarJunto[1]);
     if (this.mute.comando(ctx, cmd)) return; // /mutar, /desmutar, /mutados
+    if (this.punicoes.comando(ctx, cmd, args)) return; // /ban, /advertencia, /advertencias, /removeradvertencia
     if (this.jogos.comando(ctx, cmd, args)) return; // /quiz, /cidadedorme, /lugares, /entrar, /votar...
     const mc = cmd.match(/^iniciarcamp(x[123])(aleatorio)?$/);
     if (mc) return this.iniciarCamp(ctx, camp, mc[1], `${mc[2] || ''} ${args}`);
@@ -311,14 +316,14 @@ class Bot {
       case 'forcar': return this.forcar(ctx, camp, args);
       case 'gols': case 'gol': return this.stat(ctx, 'gols', args);
       case 'assist': case 'assistencia': return this.stat(ctx, 'assist', args);
-      case 'ranking': case 'elo': return say(rank.rankingElo(this.store, msg.chatId));
-      case 'trofeus': return say(rank.trofeus(this.store, msg.chatId));
-      case 'artilharia': return say(rank.artilharia(this.store, msg.chatId));
+      case 'ranking': case 'elo': return this.dizRank(ctx, (m) => rank.rankingElo(this.store, msg.chatId, m));
+      case 'trofeus': return this.dizRank(ctx, (m) => rank.trofeus(this.store, msg.chatId, m));
+      case 'artilharia': return this.dizRank(ctx, (m) => rank.artilharia(this.store, msg.chatId, m));
       case 'assistencias': return this.contagem.ranking(ctx); // mostra artilheiros e assistentes juntos
-      case 'derrotas': return say(rank.derrotas(this.store, msg.chatId));
-      case 'duplas': return say(rank.combos(this.store, msg.chatId, 2));
-      case 'trios': return say(rank.combos(this.store, msg.chatId, 3));
-      case 'perfil': return say(rank.perfil(this.store, msg.chatId, msg.senderId));
+      case 'derrotas': return this.dizRank(ctx, (m) => rank.derrotas(this.store, msg.chatId, m));
+      case 'duplas': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 2, m));
+      case 'trios': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 3, m));
+      case 'perfil': return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, msg.senderId, m));
       // contagem de gols e assistências (com print)
       case 'reg': case 'registrar': return this.contagem.reg(ctx, args);
       case 'ok': return this.contagem.ok(ctx);
@@ -416,6 +421,29 @@ class Bot {
 
   nome(id) { return rank.nomeDe(this.store, id); }
 
+  // diz um texto de ranking/lista marcando (de verdade) todas as pessoas que aparecem nele
+  dizRank(ctx, fazer) {
+    const mencoes = [];
+    const texto = fazer(mencoes);
+    ctx.say(texto, mencoes);
+  }
+
+  // Nota de um sorteio de times (quanto MENOR, melhor). Pesa mais manter parceiros de antes juntos (10 por dupla),
+  // depois ficar no mesmo clube (1) e, acima de tudo, repetir um time idêntico a um que já existia (1000).
+  notaSorteio(listas, nomes, origem, antigos) {
+    let nota = 0;
+    listas.forEach((lista, i) => {
+      const cont = {};
+      for (const j of lista) {
+        if (origem[j] === nomes[i]) nota += 1;
+        cont[origem[j]] = (cont[origem[j]] || 0) + 1;
+      }
+      for (const q of Object.values(cont)) nota += 10 * ((q * (q - 1)) / 2);
+      if (lista.length > 1 && antigos.some((a) => a.length === lista.length && lista.every((j) => a.includes(j)))) nota += 1000;
+    });
+    return nota;
+  }
+
   partidasDaRodada(camp) {
     return (camp.partidas || []).map((id) => this.store.data.partidas[id]);
   }
@@ -454,17 +482,17 @@ class Bot {
     let txt = `📋 *Times — ${camp.modo.toUpperCase()}*`;
     if (camp.aleatorio) txt += ' 🎲';
     txt += `\n✅ ${completos.length} completo${completos.length === 1 ? '' : 's'} · 🟢 ${livres.length} com vaga · ${vagas} vaga${vagas === 1 ? '' : 's'} livre${vagas === 1 ? '' : 's'}`;
-    if (completos.length) txt += `\n\n*Completos*\n` + completos.map((c) => this.blocoTime(camp, c, false)).join('\n\n');
-    if (livres.length) txt += `\n\n*Com vagas*\n` + livres.map((c) => this.blocoTime(camp, c, false)).join('\n\n');
+    if (completos.length) txt += `\n\n*Completos*\n` + completos.map((c) => this.blocoTime(camp, c, true)).join('\n\n');
+    if (livres.length) txt += `\n\n*Com vagas*\n` + livres.map((c) => this.blocoTime(camp, c, true)).join('\n\n');
     txt += `\n\n👉 Digite o nome do clube pra entrar.`;
-    ctx.say(txt);
+    ctx.say(txt, camp.clubes.flatMap((c) => c.jogadores));
   }
 
   formatClubes(camp) {
     return camp.clubes
       .map((c) => {
         const cheio = c.jogadores.length >= camp.tamanho;
-        const nomes = c.jogadores.map((id) => this.nome(id)).join(', ');
+        const nomes = c.jogadores.map(tag).join(', ');
         return `${cheio ? '✅' : '⚪'} ${c.nome} (${c.jogadores.length}/${camp.tamanho})${nomes ? ' — ' + nomes : ''}`;
       })
       .join('\n');
@@ -529,6 +557,15 @@ class Bot {
     say(this.menuTamanhos(camp));
   }
 
+  // chegou a hora de escolher o time: abre o grupo (se estiver fechado) e marca todo mundo junto com a mensagem das inscrições
+  abrirInscricoes(ctx, texto, mencoes = []) {
+    const chatId = ctx.msg.chatId;
+    ctx.push([
+      { chatId, grupoManual: 'abrir', silencioso: true },
+      { chatId, text: texto, mentions: mencoes, todos: true },
+    ]);
+  }
+
   // resposta do organizador (ou admin) com o número de clubes
   escolherTamanho(ctx, camp, texto) {
     const { say } = ctx;
@@ -547,7 +584,7 @@ class Bot {
     camp.etapaNome = op.nome;
     this.sortearClubes(camp, op.n);
     camp.status = 'inscricoes';
-    say(this.textoCamp(camp), [camp.organizador]);
+    this.abrirInscricoes(ctx, this.textoCamp(camp), [camp.organizador]);
   }
 
   tituloCamp(camp) {
@@ -668,7 +705,7 @@ class Bot {
       const i = c.jogadores.findIndex((j) => mesmo(j, alvo));
       if (i >= 0) {
         const [saiu] = c.jogadores.splice(i, 1);
-        return say(`🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.\n\n${this.blocoTime(camp, c, false)}`, [saiu]);
+        return say(`🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.\n\n${this.blocoTime(camp, c, true)}`, [saiu, ...c.jogadores]);
       }
     }
     say(`${tag(alvo)} não está em nenhum time.`, [alvo]);
@@ -784,7 +821,7 @@ class Bot {
     const pool = this.poolDe(camp).length;
     this.sortearClubes(camp, Math.min(8, pool));
     camp.status = 'inscricoes';
-    say(this.textoInscricoes(camp));
+    this.abrirInscricoes(ctx, this.textoInscricoes(camp));
   }
 
   // ---------- modo aleatório ----------
@@ -824,7 +861,7 @@ class Bot {
     if (n > pool) return say(`Essa competição só tem ${pool} clubes. Escolha uma fase menor.`);
     this.sortearClubes(camp, n);
     camp.status = 'inscricoes';
-    say(this.textoInscricoes(camp));
+    this.abrirInscricoes(ctx, this.textoInscricoes(camp));
   }
 
   // embaralha todos os inscritos entre os clubes e começa o mata-mata (confrontos também sorteados)
@@ -836,25 +873,18 @@ class Bot {
       return say(`Precisa de pelo menos ${2 * camp.tamanho} jogadores pra sortear (tem ${jogadores.length}).`);
     }
     // Embaralha DE VERDADE: tenta várias vezes e fica com o sorteio que mais espalha a galera —
-    // ninguém no clube que escolheu e ninguém junto de quem já era do mesmo time (quando dá).
-    const origem = {}; // jogador -> clube que ele escolheu
+    // ninguém junto de quem já era do mesmo time (quando dá) e nenhum time igual ao de antes.
+    const origem = {}; // jogador -> clube em que ele estava
     for (const c of camp.clubes) for (const j of c.jogadores) origem[j] = c.nome;
+    const antigos = camp.clubes.map((c) => [...c.jogadores]);
     let melhor = null;
-    for (let t = 0; t < 3000; t++) {
+    for (let t = 0; t < 4000; t++) {
       const emb = this.embaralhar(jogadores);
       const cls = this.embaralhar(camp.clubes).slice(0, k).map((c, i) => ({
         nome: c.nome, apelidos: c.apelidos, cores: c.cores,
         jogadores: emb.slice(i * camp.tamanho, (i + 1) * camp.tamanho),
       }));
-      let nota = 0;
-      for (const c of cls) {
-        const cont = {};
-        for (const j of c.jogadores) {
-          if (origem[j] === c.nome) nota += 3; // ficou no clube que escolheu
-          cont[origem[j]] = (cont[origem[j]] || 0) + 1;
-        }
-        for (const q of Object.values(cont)) nota += (q * (q - 1)) / 2; // pares que já eram do mesmo time
-      }
+      const nota = this.notaSorteio(cls.map((c) => c.jogadores), cls.map((c) => c.nome), origem, antigos);
       if (!melhor || nota < melhor.nota) melhor = { nota, cls, emb };
       if (nota === 0) break;
     }
@@ -888,23 +918,15 @@ class Bot {
 
     const origem = {};
     for (const c of camp.clubes) for (const j of c.jogadores) origem[j] = c.nome;
+    const antigos = camp.clubes.map((c) => [...c.jogadores]);
+    const nomes = camp.clubes.map((c) => c.nome);
     const tamanhos = camp.clubes.map((c) => c.jogadores.length); // cada time mantém o mesmo número de vagas ocupadas
     let melhor = null;
-    for (let t = 0; t < 3000; t++) {
+    for (let t = 0; t < 4000; t++) {
       const emb = this.embaralhar(jogadores);
       let pos = 0;
-      let nota = 0;
-      const novo = camp.clubes.map((c, i) => {
-        const lista = emb.slice(pos, pos + tamanhos[i]);
-        pos += tamanhos[i];
-        const cont = {};
-        for (const j of lista) {
-          if (origem[j] === c.nome) nota += 3; // ficou onde estava
-          cont[origem[j]] = (cont[origem[j]] || 0) + 1;
-        }
-        for (const q of Object.values(cont)) nota += (q * (q - 1)) / 2; // pares que já eram do mesmo time
-        return lista;
-      });
+      const novo = tamanhos.map((n) => { const lista = emb.slice(pos, pos + n); pos += n; return lista; });
+      const nota = this.notaSorteio(novo, nomes, origem, antigos);
       if (!melhor || nota < melhor.nota) melhor = { nota, novo };
       if (nota === 0) break;
     }
@@ -980,9 +1002,9 @@ class Bot {
       if (i >= 0) { c.jogadores.splice(i, 1); antigo = c; }
     }
     clube.jogadores.push(id);
-    let txt = `✅ ${camp.novo ? tag(id) : this.nome(id)} ${antigo ? `saiu do ${antigo.nome} e ` : ''}entrou no time!\n\n${this.blocoTime(camp, clube)}`;
-    if (antigo) txt += `\n\n_Como ficou o ${antigo.nome}:_\n${this.blocoTime(camp, antigo, false)}`;
-    say(txt, [...clube.jogadores]);
+    let txt = `✅ ${tag(id)} ${antigo ? `saiu do ${antigo.nome} e ` : ''}entrou no time!\n\n${this.blocoTime(camp, clube)}`;
+    if (antigo) txt += `\n\n_Como ficou o ${antigo.nome}:_\n${this.blocoTime(camp, antigo, true)}`;
+    say(txt, [...clube.jogadores, ...(antigo ? antigo.jogadores : [])]);
     if (camp.clubes.every((c) => c.jogadores.length >= camp.tamanho)) {
       return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
     }
@@ -997,7 +1019,7 @@ class Bot {
       const i = c.jogadores.indexOf(id);
       if (i >= 0) {
         c.jogadores.splice(i, 1);
-        return say(`👋 ${this.nome(id)} saiu do time.\n\n${this.blocoTime(camp, c, false)}`);
+        return say(`👋 ${tag(id)} saiu do time.\n\n${this.blocoTime(camp, c, true)}`, [id, ...c.jogadores]);
       }
     }
     say('Você não está em nenhum clube.');
@@ -1251,9 +1273,9 @@ class Bot {
     ctx.say(
       `🏆🏆🏆 *CAMPEÃO: ${campeao.nome}!* 🏆🏆🏆\n\n` +
       `🥇 ${campeao.jogadores.map(tag).join(' ')}\n` +
-      `🥈 Vice: ${vice.nome} (${vice.jogadores.map((j) => this.nome(j)).join(', ')})\n\n` +
+      `🥈 Vice: ${vice.nome} (${vice.jogadores.map(tag).join(' ')})\n\n` +
       `Troféu registrado! Veja /trofeus /ranking /artilharia`,
-      campeao.jogadores
+      [...campeao.jogadores, ...vice.jogadores]
     );
   }
 
@@ -1279,11 +1301,12 @@ class Bot {
     this.registrar(ctx);
     p.stats[id] = p.stats[id] || { gols: 0, assist: 0 };
     p.stats[id][tipo] = n;
-    const quem = this.nome(id);
+    const quem = tag(id);
     say(
       tipo === 'gols'
         ? `⚽ ${quem}: ${n} gol(s) em ${p.timeA.clube} x ${p.timeB.clube}`
-        : `🎯 ${quem}: ${n} assistência(s) em ${p.timeA.clube} x ${p.timeB.clube}`
+        : `🎯 ${quem}: ${n} assistência(s) em ${p.timeA.clube} x ${p.timeB.clube}`,
+      [id]
     );
   }
 
