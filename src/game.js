@@ -11,6 +11,7 @@ const { Castigo } = require('./castigo');
 const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
 const { Punicoes } = require('./punicoes');
+const { Historias } = require('./historias');
 
 const AJUDA = `⚽ *Bot de Campeonato*
 
@@ -47,6 +48,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /maisgay — escolhe o mais gay do dia (brincadeira)
 (admin) /ignorarbot — responda a mensagem de um bot (ou marque ele) pra ele nunca ser escolhido · /designorarbot desfaz
 /roubargrupo — rouba o grupo (é brincadeira, não acontece nada)
+/historiadeamor @fulano — conta a história de amor de vocês dois e por que ela acabou (sempre uma diferente; é brincadeira)
 /castigoeterno @fulano — aplica o "castigo eterno" na pessoa (é brincadeira, não acontece nada de verdade)
 
 *Durante os jogos*
@@ -97,6 +99,7 @@ class Bot {
     this.castigo = new Castigo(store, { agora, protegidos });
     this.contagem = new Contagem(store, { prefix });
     this.jogos = new Jogos(store, { rng, agora }); // Quiz, Cidade Dorme, Adivinha o Lugar
+    this.historias = new Historias(store, { rng }); // /historiadeamor (brincadeira)
     this.punicoes = new Punicoes(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /ban e advertências
     this.mute = new Mute(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /mutar: apaga tudo que a pessoa mandar
   }
@@ -261,6 +264,15 @@ class Bot {
           { chatId: msg.chatId, enquete: { nome: 'Vamos jogar X2 ou X3?', opcoes: ['X2', 'X3'] } },
           { chatId: msg.chatId, grupoManual: 'fechar' }, // o grupo fecha durante a votação; um admin libera com /abrir
         ]);
+      }
+      case 'historiadeamor': case 'historia': case 'amor': { // brincadeira: história de amor entre quem mandou e a pessoa marcada
+        const marcados = [...(msg.mentions || [])];
+        if (!marcados.length && msg.quoted && msg.quoted.senderId) marcados.push(msg.quoted.senderId);
+        const culpado = marcados[0] || null;
+        if (!culpado) return say('Marque a pessoa: /historiadeamor @fulano (ou responda a mensagem dela).');
+        const parceiro = marcados[1] || msg.senderId;
+        if (tag(parceiro) === tag(culpado)) return say('Precisa ser com outra pessoa 😅 Marque alguém: /historiadeamor @fulano');
+        return say(this.historias.contar(msg.chatId, tag(parceiro), tag(culpado)), [parceiro, culpado]);
       }
       case 'castigoeterno': { // brincadeira: só manda o texto, não muda nada de verdade
         const alvo = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;

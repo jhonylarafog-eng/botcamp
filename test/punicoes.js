@@ -154,3 +154,30 @@ for (let seed = 1; seed <= 15; seed++) {
   assert.strictEqual(pares(depois).filter((p) => velhos.has(p)).length, 0, `seed ${seed}: o aleatório não repete parceiros`);
 }
 console.log('✅ punicoes/ban/embaralhar: ok');
+
+// ---------- /historiadeamor (brincadeira) ----------
+{
+  const h = novo();
+  assert.match(h.txt(h.diz(MEMBRO, '/historiadeamor')), /Marque a pessoa/);
+  assert.match(h.txt(h.diz(MEMBRO, '/historiadeamor @eu', { mentions: [MEMBRO] })), /outra pessoa/);
+  const rs = h.diz(MEMBRO, '/história de amor @a', { mentions: [ALVO] });
+  const t = h.txt(rs);
+  assert.match(t, /HISTÓRIA DE AMOR/);
+  assert.ok(t.includes('@' + MEMBRO.split('@')[0]) && t.includes('@' + ALVO.split('@')[0]));
+  assert.match(t, /Mas acabou porque @5511900000003/);
+  assert.deepStrictEqual(rs[0].mentions.sort(), [MEMBRO, ALVO].sort());
+  assert.ok(!/\{[AB]\}/.test(t), 'sem marcador solto');
+  // respondendo a mensagem também vale
+  assert.match(h.txt(h.diz(MEMBRO, '/historiadeamor', { quoted: { senderId: ALVO } })), /HISTÓRIA DE AMOR/);
+  // sempre uma diferente: nenhum final se repete até passar por todos
+  const { FINAIS } = require('../src/historias');
+  const h2 = novo(11);
+  const vistos = new Set();
+  for (let i = 0; i < FINAIS.length; i++) {
+    const m = h2.txt(h2.diz(MEMBRO, '/historiadeamor @a', { mentions: [ALVO] })).match(/Mas acabou porque @\d+ (.*)\n/)[1];
+    assert.ok(!vistos.has(m), 'final repetido antes da hora: ' + m);
+    vistos.add(m);
+  }
+  assert.strictEqual(vistos.size, FINAIS.length);
+}
+console.log('✅ historiadeamor: ok');

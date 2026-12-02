@@ -144,6 +144,10 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
 
+## História de amor (brincadeira)
+
+- `/historiadeamor @fulano` (ou responda a mensagem da pessoa; também vale `/historia`): o bot conta a história de amor de quem mandou com a pessoa marcada e por que ela acabou (a culpa é sempre de quem foi marcado). Se marcar duas pessoas, o casal é formado pelas duas. Cada abertura e cada final só se repetem depois de passar por todos os outros, então sai sempre um diferente. Os textos ficam em `src/historias.js`.
+
 ## Marcações e sorteios
 
 - Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, listas de times) **marcam as pessoas** que aparecem.
