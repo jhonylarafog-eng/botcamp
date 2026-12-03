@@ -255,3 +255,72 @@ console.log('✅ perfil/desempenho/historico: ok');
   assert.match(h.txt(h.diz(b, '/confronto @c', { mentions: [id(99)] })), /Ainda não se enfrentaram/);
 }
 console.log('✅ confronto: ok');
+
+// ---------- /reserva ----------
+{
+  const ADMr = 'adminr@s.whatsapp.net';
+  const mk = () => {
+    const h = novo(5);
+    const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMr, mentions: [], ...extra });
+    const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+    return { ...h, dz, tx, camp: () => h.store.data.campeonatos[h.store.data.ativos[CHAT]] };
+  };
+  const todos = (camp) => camp.clubes.flatMap((c) => c.jogadores);
+
+  // 1) inscrições com vaga: pede pra entrar de verdade; time cheio -> reserva entra no lugar de quem o admin tirar
+  {
+    const h = mk();
+    h.dz(ADMr, '/iniciarcampx2'); h.dz(ADMr, '7'); h.dz(ADMr, '5'); // Serie A, 4 clubes de 2
+    const camp = h.camp();
+    assert.match(h.tx(h.dz(id(60), '/reserva')), /ainda tem vaga livre/, 'com vaga livre, não vira reserva');
+    assert.strictEqual((camp.reservas || []).length, 0);
+    const nomes = camp.clubes.map((c) => c.nome);
+    for (let i = 0; i < 7; i++) h.dz(id(70 + i), nomes[Math.floor(i / 2)]); // 7 de 8 (um time com vaga)
+    assert.match(h.tx(h.dz(id(60), '/reserva')), /ainda tem vaga livre/);
+    h.dz(id(77), nomes[3]); // completa: o camp começa
+    assert.strictEqual(h.camp().status, 'andamento');
+    // em andamento: /reserva entra na fila
+    assert.match(h.tx(h.dz(id(60), '/reserva')), /entrou como \*reserva\* \(1º da fila\)/);
+    assert.match(h.tx(h.dz(id(60), '/reserva')), /já é reserva/);
+    assert.match(h.tx(h.dz(id(70), '/reserva')), /já está jogando/);
+    h.dz(id(61), '/reserva');
+    assert.match(h.tx(h.dz(id(62), '/reservas')), /1\. @5511900000060[\s\S]*2\. @5511900000061/);
+    // admin tira o jogador 70: o 1º reserva (60) entra no mesmo clube, inclusive nas partidas
+    const clube = h.camp().clubes.find((c) => c.jogadores.includes(id(70)));
+    const rs = h.dz(ADMr, '/removertime @x', { mentions: [id(70)] });
+    assert.match(h.tx(rs), /entrou no lugar/);
+    assert.ok(clube.jogadores.includes(id(60)) && !clube.jogadores.includes(id(70)));
+    assert.deepStrictEqual(h.camp().reservas, [id(61)]);
+    const partida = Object.values(h.store.data.partidas).find((p) => [p.timeA, p.timeB].some((t) => t.clube === clube.nome));
+    const lado = [partida.timeA, partida.timeB].find((t) => t.clube === clube.nome);
+    assert.ok(lado.jogadores.includes(id(60)) && !lado.jogadores.includes(id(70)), 'a partida também ganhou o reserva');
+    // sem reserva: o time joga com menos gente
+    h.dz(ADMr, '/removertime @x', { mentions: [id(61)] }); // era reserva: só sai da fila
+    assert.strictEqual(h.camp().reservas.length, 0);
+    const clube2 = h.camp().clubes.find((c) => c.jogadores.includes(id(71)));
+    assert.match(h.tx(h.dz(ADMr, '/removertime @x', { mentions: [id(71)] })), /removido do/);
+    assert.ok(!clube2.jogadores.includes(id(71)));
+    // sair da fila
+    h.dz(id(80), '/reserva');
+    assert.match(h.tx(h.dz(id(80), '/sairreserva')), /saiu da lista de reservas/);
+  }
+
+  // 2) camp aberto: quem sobra vira reserva, e o reserva entra se alguém sair antes de fechar
+  {
+    const h = mk();
+    h.dz(ADMr, '/campabertox2'); h.dz(ADMr, '7'); h.dz(ADMr, '5'); // 4 clubes x 2 = 8 vagas
+    const camp = h.camp();
+    assert.strictEqual(camp.status, 'inscricoes');
+    for (let i = 0; i < 7; i++) h.dz(id(90 + i), 'vou jogar');
+    assert.strictEqual(camp.inscritos.length, 7);
+    assert.match(h.tx(h.dz(id(40), '/reserva')), /ainda tem vaga livre/);
+    h.dz(id(97), 'vou jogar'); // 8/8: fecha e sorteia
+    assert.strictEqual(h.camp().status, 'andamento');
+    assert.strictEqual(todos(h.camp()).length, 8);
+    h.dz(id(40), '/reserva');
+    const alvo = todos(h.camp())[0];
+    h.dz(ADMr, '/removertime @x', { mentions: [alvo] });
+    assert.ok(todos(h.camp()).includes(id(40)), 'o reserva entrou no time de quem saiu');
+  }
+}
+console.log('✅ reservas: ok');

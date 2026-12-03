@@ -145,6 +145,12 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
 
+## Reservas
+
+- `/reserva`: entra na fila de reservas do campeonato. Só vale quando as vagas já encheram (se ainda tem vaga, o bot manda a pessoa entrar de verdade). `/sairreserva` sai da fila e `/reservas` mostra a fila.
+- Quando um admin tira alguém de um time (`/removertime`), **o primeiro reserva entra automaticamente no lugar**, no mesmo time, e também nas partidas que ainda não terminaram. No camp aberto, quem sobrar no sorteio vira reserva e, se alguém sair antes de fechar, o reserva entra. Sem reserva, o time fica com menos gente.
+- `/removertime` agora também funciona com o campeonato em andamento.
+
 ## Perfil, desempenho e histórico
 
 - `/meuperfil [@fulano]`: ELO, jogos (V/D e aproveitamento), títulos, vices, gols, assistências, sequência atual, melhor sequência de vitórias e maior sequência de derrotas. Sem marcar, mostra o seu; marcando (ou respondendo a mensagem de alguém), mostra o da pessoa.
