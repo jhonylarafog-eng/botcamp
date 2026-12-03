@@ -402,13 +402,26 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   const bot = new Bot(store, { rng: () => 0.5 });
   const diz = (quem, texto) => bot.handle({ chatId: CHAT, senderId: quem, senderName: 'x', text: texto, isAdmin: quem === ADMIN });
   const txt = (rs) => rs.map((r) => r.text).join('\n');
-  // padrão: quiz ligado; cidade dorme e lugares desligados
-  assert.match(txt(diz(ADMIN, '/cidadedorme')), /desativada por enquanto/);
-  assert.match(txt(diz(id(1), '/cidadedorme')), /desativada por enquanto/, 'qualquer um vê o aviso');
-  assert.match(txt(diz(ADMIN, '/lugares')), /desativado por enquanto/);
-  assert.strictEqual(bot.jogos.get(CHAT), null, 'nada foi aberto');
+  // padrão: os três jogos ligados; nada fica bloqueado
+  assert.strictEqual(bot.jogos.ativo('quiz') && bot.jogos.ativo('cidade') && bot.jogos.ativo('lugares'), true);
+  assert.ok(diz(ADMIN, '/cidadedorme').some((r) => r.todos), 'cidade dorme abre sem precisar ligar');
+  diz(ADMIN, '/cancelarjogo');
+  assert.ok(diz(ADMIN, '/lugares').some((r) => r.todos), 'lugares abre sem precisar ligar');
+  diz(ADMIN, '/cancelarjogo');
   assert.ok(diz(ADMIN, '/quiz 3').some((r) => r.todos), 'quiz continua ligado');
   diz(ADMIN, '/cancelarjogo');
+  // desligado antes (de um jeito que ficou salvo) é religado na ativação, uma vez só
+  const velho = new Store(null);
+  velho.data.jogosLigados = { cidade: false, lugares: false };
+  assert.strictEqual(new Bot(velho, {}).jogos.ativo('cidade'), true);
+  assert.strictEqual(new Bot(velho, {}).jogos.ativo('lugares'), true);
+  new Bot(velho, {}).jogos.definir('cidade', false);
+  assert.strictEqual(new Bot(velho, {}).jogos.ativo('cidade'), false, 'depois da ativação, desligar vale e fica salvo');
+  // o admin desliga e o jogo é bloqueado
+  diz(ADMIN, '/desligarjogo lugares');
+  assert.match(txt(diz(ADMIN, '/lugares')), /desativado por enquanto/);
+  assert.match(txt(diz(id(1), '/lugares')), /desativado por enquanto/, 'qualquer um vê o aviso');
+  assert.strictEqual(bot.jogos.get(CHAT), null, 'nada foi aberto');
   // só admin liga
   assert.match(txt(diz(id(1), '/ligarjogo lugares')), /Só admin/);
   assert.match(txt(diz(ADMIN, '/ligarjogo')), /Jogos agora/);

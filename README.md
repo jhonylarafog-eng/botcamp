@@ -116,6 +116,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/quiz [N]` (admin): quiz de futebol — o bot pergunta no grupo, o primeiro que escreve a resposta certa ganha 1 ponto. Banco de perguntas em `src/quiz_dados.js`.
 - `/cidadedorme` (admin): abre as inscrições (digitar *eu*), `/iniciarjogo` começa. Cada um recebe o papel no privado (assassino, detetive, médico, cidadão); de noite agem por privado (`/matar N`, `/salvar N`, `/investigar N`), de dia `/votar N`.
 - `/lugares` (admin): Adivinha o Lugar — cada um recebe um lugar secreto no privado e descreve na sua vez sem dizer o nome; quem adivinhar primeiro pontua. Lugares em `src/lugares_dados.js`.
+- Os três jogos (Quiz, Cidade Dorme e Adivinha o Lugar) vêm **ligados**. Um admin pode desligar ou ligar com `/desligarjogo` e `/ligarjogo` `[quiz|cidadedorme|lugares]`; a escolha fica salva.
 - Ao abrir cada jogo o bot marca todo mundo do grupo (marcação oculta) e explica as regras em poucas linhas.
 - Comuns: `/entrar`, `/sairjogo`, `/pular`, `/apurar` (admin), `/cancelarjogo` (admin). Os prazos são retomados se o bot reiniciar.
 - `/reenviar` (no grupo ou no privado): quem está jogando recebe de novo, no privado, o papel/lugar secreto (e a ação da noite). Serve quando a mensagem não chegou ou apareceu como "Aguardando mensagem". Há uma espera de 15 s entre pedidos.

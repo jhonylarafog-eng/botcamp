@@ -19,7 +19,7 @@ const TEMPO_DIA = 120_000;
 const TEMPO_VEZ = 150_000;
 const MAX = { cidade: 20, lugares: 12 };
 // quais jogos estão ligados (um admin muda com /ligarjogo e /desligarjogo; a escolha fica salva)
-const PADRAO_LIGADO = { quiz: true, cidade: false, lugares: false };
+const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true };
 const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar' };
 const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares' };
 const IDADE_MAX_JOGO = 4 * 3600_000; // jogo parado há mais que isso deixa de calar o atendente
@@ -61,6 +61,12 @@ class Jogos {
     this.agora = agora;
     this.agendar = () => {}; // o whatsapp.js troca por setTimeout
     this.seq = 0;
+    // ativação (uma vez só): Cidade Dorme e Adivinha o Lugar passam a vir ligados, mesmo se antes estavam desligados.
+    // Depois disso, /desligarjogo e /ligarjogo voltam a valer e a escolha fica salva.
+    if (!store.data.jogosAtivados) {
+      store.data.jogosAtivados = true;
+      store.data.jogosLigados = { ...(store.data.jogosLigados || {}), cidade: true, lugares: true };
+    }
   }
 
   // ---------- utilidades ----------
