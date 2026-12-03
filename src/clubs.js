@@ -19,6 +19,7 @@ const TAMANHOS = [
   { n: 8, nome: 'QUARTAS', emoji: '💫' },
   { n: 4, nome: 'SEMIFINAL', emoji: '🎖️' },
   { n: 2, nome: 'FINAL', emoji: '🏵️' },
+  { n: 3, nome: 'TRIANGULAR', emoji: '🔺' },
 ];
 
 // Mega torneio: clubes misturados de várias ligas (sem seleções, sem a Liga Zoeira).

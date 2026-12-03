@@ -23,6 +23,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /listacamp ou /listatimes — times livres e preenchidos (marca quem está em cada time). Depois que o camp fecha, mostra os jogos da rodada: quem joga, a sala e quem já venceu
 (admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time · atalho: /RM (ex.: /RM @fulano · /RM eu); o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
+(admin) /completar — preenche as vagas que faltam (ex.: camp de 3 times com 1 faltando) com pessoas do grupo *sem histórico de partidas e que nunca falaram no grupo*, sorteadas, e já começa
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
 (admin) /cancelar — cancela o campeonato
@@ -299,6 +300,7 @@ class Bot {
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
       case 'removertime': case 'rm': return this.removerTime(ctx, camp, args);
+      case 'completar': case 'preencher': return this.completar(ctx, camp);
       case 'reserva': return this.entrarReserva(ctx, camp);
       case 'sairreserva': return this.sairReserva(ctx, camp);
       case 'reservas': return this.listaReservas(ctx, camp);
@@ -413,6 +415,9 @@ class Bot {
     let g = d.msgsDia[chatId];
     if (!g || g.dia !== dia) g = d.msgsDia[chatId] = { dia, n: {} }; // vira o dia: zera
     g.n[senderId] = (g.n[senderId] || 0) + 1;
+    // lembra pra sempre quem já falou no grupo (o /completar só chama quem nunca falou)
+    d.falaram = d.falaram || {};
+    (d.falaram[chatId] = d.falaram[chatId] || {})[this.chaveId(senderId)] = 1;
     this.store.salvar();
   }
 
@@ -822,6 +827,47 @@ class Bot {
     if (novo && camp.status === 'inscricoes' && camp.clubes.every((c) => c.jogadores.length >= camp.tamanho)) {
       return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
     }
+  }
+
+
+  // /completar — admin: preenche as vagas que faltam com membros do grupo sem histórico de partidas e sem mensagens no grupo
+  completar(ctx, camp) {
+    const { say, msg } = ctx;
+    if (!camp || camp.status !== 'inscricoes') return say('Só dá pra completar enquanto as inscrições estão abertas.');
+    if (!this.ehOrg(ctx, camp)) return say('Só quem iniciou o campeonato (ou um admin) completa as vagas.');
+    const membros = msg.membros || [];
+    if (!membros.length) return say('Não consegui ver a lista de membros do grupo agora. Tenta de novo daqui a pouco.');
+    const falta = camp.aberto
+      ? this.vagasAberto(camp) - camp.inscritos.length
+      : camp.clubes.reduce((n, c) => n + Math.max(0, camp.tamanho - c.jogadores.length), 0);
+    if (falta <= 0) return say('Já está tudo completo.');
+    // quem já está no camp (times, inscritos, reservas) ou tem histórico: partidas, uso do bot ou mensagem no grupo
+    const jaTem = new Set();
+    const add = (id) => { if (id) jaTem.add(this.chaveId(id)); };
+    for (const c of camp.clubes) c.jogadores.forEach(add);
+    (camp.inscritos || []).forEach(add);
+    (camp.reservas || []).forEach(add);
+    for (const p of Object.values(this.store.data.partidas || {})) {
+      for (const lado of [p.timeA, p.timeB]) ((lado && lado.jogadores) || []).forEach(add);
+    }
+    Object.keys(this.store.data.jogadores || {}).forEach(add);
+    Object.keys((this.store.data.falaram || {})[msg.chatId] || {}).forEach((k) => jaTem.add(k));
+    const elegiveis = membros.filter((m) => !(m.formas || [m.id]).some((f) => jaTem.has(this.chaveId(f))));
+    if (elegiveis.length < falta) {
+      return say(`Faltam ${falta} vaga${falta === 1 ? '' : 's'}, mas só tem ${elegiveis.length} pessoa${elegiveis.length === 1 ? '' : 's'} no grupo sem histórico de partidas e sem mensagens. Não completei.`);
+    }
+    const sorteados = this.embaralhar(elegiveis).slice(0, falta).map((m) => m.id);
+    if (camp.aberto) {
+      camp.inscritos.push(...sorteados);
+    } else {
+      let i = 0;
+      for (const c of camp.clubes) {
+        while (c.jogadores.length < camp.tamanho && i < sorteados.length) c.jogadores.push(sorteados[i++]);
+      }
+    }
+    say(`🎲 Completei ${falta} vaga${falta === 1 ? '' : 's'} sorteando ${falta === 1 ? 'alguém' : 'gente'} do grupo sem histórico de partidas e sem mensagens:\n${sorteados.map(tag).join(' ')}`, sorteados);
+    if (camp.aberto) return this.comecarAberto(ctx, camp);
+    return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
   }
 
   // /removertime — só admin; respondendo a mensagem da pessoa ou marcando ela

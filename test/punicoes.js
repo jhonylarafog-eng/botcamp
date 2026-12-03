@@ -384,3 +384,40 @@ console.log('✅ listatimes em andamento / votacao bloqueada: ok');
   assert.match(tx(dz(id(120), '/RM @x', { mentions: [id(120)] })), /Só admin/);
 }
 console.log('✅ removertime eu: ok');
+
+// ---------- camp com 3 times (triangular) + /completar ----------
+{
+  const ADMc = 'admc@s.whatsapp.net';
+  const h = novo(14);
+  const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMc, mentions: [], ...extra });
+  const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+  dz(ADMc, '/iniciarcampx3'); dz(ADMc, '7'); dz(ADMc, '7');
+  const camp = () => h.store.data.campeonatos[h.store.data.ativos[CHAT]];
+  assert.equal(camp().clubes.length, 3, 'opção 7 = 3 times');
+  const nomes = camp().clubes.map((c) => c.nome);
+  [200, 201, 202].forEach((n) => dz(id(n), nomes[0]));
+  [203, 204, 205].forEach((n) => dz(id(n), nomes[1]));
+  // quem já falou no grupo e quem tem histórico não entram; o bot só pega quem nunca falou
+  h.bot.contarMensagem(CHAT, id(300)); h.bot.contarMensagem(CHAT, id(301));
+  const membros = [200, 201, 202, 203, 204, 205, 300, 301, 400, 401, 402].map((n) => ({ id: id(n), formas: [id(n)] }));
+  assert.match(tx(dz(id(200), '/completar', { membros })), /Só quem iniciou/, 'jogador comum não completa');
+  const rs = dz(ADMc, '/completar', { membros });
+  const t3 = camp().clubes[2].jogadores.map((j) => j.split('@')[0]).sort();
+  assert.deepEqual(t3, [id(400), id(401), id(402)].map((j) => j.split('@')[0]).sort(), 'só entram os 3 sem histórico');
+  assert.equal(camp().status, 'andamento', 'completou e começou');
+  assert.match(tx(rs), /Completei 3 vagas/);
+  assert.equal(camp().partidas.length + 0, 1, 'com 3 times: 1 jogo e 1 folga');
+  assert.equal(camp().passaram.length, 1);
+  // sem gente suficiente sem histórico: não completa
+  const h2 = novo(15);
+  const dz2 = (quem, texto, extra = {}) => h2.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMc, mentions: [], ...extra });
+  dz2(ADMc, '/iniciarcampx3'); dz2(ADMc, '7'); dz2(ADMc, '7');
+  const c2 = () => h2.store.data.campeonatos[h2.store.data.ativos[CHAT]];
+  const n2 = c2().clubes.map((c) => c.nome);
+  [200, 201, 202].forEach((n) => dz2(id(n), n2[0])); [203, 204, 205].forEach((n) => dz2(id(n), n2[1]));
+  h2.bot.contarMensagem(CHAT, id(400));
+  const m2 = [200, 201, 202, 203, 204, 205, 400, 401, 402].map((n) => ({ id: id(n), formas: [id(n)] }));
+  assert.match(tx(dz2(ADMc, '/completar', { membros: m2 })), /só tem 2 pessoas/);
+  assert.equal(c2().status, 'inscricoes');
+}
+console.log('✅ camp com 3 times + /completar: ok');

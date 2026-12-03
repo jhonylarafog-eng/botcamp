@@ -648,8 +648,20 @@ async function processar(sock, m) {
       formas[String(id).split('@')[0].split(':')[0]] = await participanteDe(sock, chatId, id);
     }
   }
+  // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
+  let membros = null;
+  if (comando && /^\S{1}(completar|preencher)(\s|$)/i.test(semAcento)) {
+    try {
+      const meta = await sock.groupMetadata(chatId);
+      const lim = (x) => String(x || '').split('@')[0].split(':')[0];
+      const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map(lim));
+      membros = meta.participants
+        .filter((p) => ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => eu.has(lim(f))))
+        .map((p) => ({ id: p.id, formas: [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean) }));
+    } catch (e) { membros = []; }
+  }
   const respostas = bot.handle({
-    chatId, senderId, senderName: m.pushName, text, isAdmin,
+    chatId, senderId, senderName: m.pushName, text, isAdmin, membros,
     id: m.key.id, chave: m.key, temImagem, mentions, quoted, video, videoErro, formas,
   });
   await enviarRespostas(sock, respostas);
