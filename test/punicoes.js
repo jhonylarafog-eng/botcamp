@@ -181,3 +181,47 @@ console.log('✅ punicoes/ban/embaralhar: ok');
   assert.strictEqual(vistos.size, FINAIS.length);
 }
 console.log('✅ historiadeamor: ok');
+
+// ---------- /meuperfil, /meudesempenho, /historico ----------
+{
+  const h = novo();
+  const agora = Date.now();
+  const ontem = agora - 36 * 3600_000;
+  const [a, b, c, d] = [id(41), id(42), id(43), id(44)];
+  const jogo = (n, venceuA, quando) => ({ id: n, chatId: CHAT, estado: 'finalizada', vencedor: venceuA ? 'A' : 'B', finalizadaEm: quando,
+    timeA: { clube: 'A', jogadores: [a, b] }, timeB: { clube: 'B', jogadores: [c, d] }, stats: {} });
+  // a/b: perdeu ontem, depois ganhou 3 hoje (sequência atual 3 vitórias; maior sequência de derrotas 1)
+  h.store.data.partidas = { 1: jogo(1, false, ontem), 2: jogo(2, true, agora), 3: jogo(3, true, agora), 4: jogo(4, true, agora) };
+  h.store.data.campeonatos = {
+    7: { id: 7, chatId: CHAT, status: 'fim', modo: 'x2', competicao: 'x', campeao: 'Juventus', campeaoJogadores: [a, b], viceJogadores: [c, d], encerradoEm: agora },
+    6: { id: 6, chatId: CHAT, status: 'fim', modo: 'x3', campeao: 'Milan', campeaoJogadores: [c, d], viceJogadores: [a, b], encerradoEm: ontem },
+    5: { id: 5, chatId: 'outro@g.us', status: 'fim', modo: 'x2', campeao: 'Roma', campeaoJogadores: [a], viceJogadores: [b], encerradoEm: agora },
+  };
+  const eu = h.txt(h.diz(a, '/meuperfil'));
+  assert.match(eu, /3 vitória\(s\) seguida\(s\)/);
+  assert.match(eu, /Melhor sequência de vitórias: 3/);
+  assert.match(eu, /Maior sequência de derrotas: 1/);
+  assert.match(eu, /4 \(3V 1D — 75%\)/);
+  // marcando outra pessoa (ou respondendo a mensagem) mostra o perfil dela
+  const outro = h.diz(a, '/meuperfil @c', { mentions: [c] });
+  assert.match(h.txt(outro), /3 derrota\(s\) seguida\(s\)|derrota/);
+  assert.ok(outro[0].mentions.includes(c));
+  assert.match(h.txt(h.diz(a, '/meuperfil', { quoted: { senderId: d } })), new RegExp('@' + d.split('@')[0]));
+  // desempenho de hoje (não conta o jogo de ontem)
+  const dsp = h.txt(h.diz(a, '/meudesempenho'));
+  assert.match(dsp, /Vitórias: 3/); assert.match(dsp, /Derrotas: 0/); assert.match(dsp, /100%/);
+  assert.match(h.txt(h.diz(a, '/meudesempenho @x', { mentions: [id(99)] })), /ainda não jogou hoje/);
+  // os comandos antigos deixaram de existir
+  assert.strictEqual(h.diz(a, '/perfil').length, 0);
+  assert.strictEqual(h.diz(a, '/desempenho').length, 0);
+  // histórico: só deste grupo, mais recente primeiro, com os campeões marcados
+  const hist = h.diz(MEMBRO, '/historico');
+  const t = h.txt(hist);
+  assert.ok(t.indexOf('Juventus') < t.indexOf('Milan'), 'mais recente primeiro');
+  assert.ok(!t.includes('Roma'), 'não mistura outros grupos');
+  assert.match(t, /X2/); assert.match(t, /X3/);
+  assert.ok(hist[0].mentions.includes(a) && hist[0].mentions.includes(c));
+  const vazio = novo();
+  assert.match(vazio.txt(vazio.diz(MEMBRO, '/historico')), /Nenhum campeonato terminou/);
+}
+console.log('✅ perfil/desempenho/historico: ok');

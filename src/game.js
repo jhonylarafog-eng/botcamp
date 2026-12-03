@@ -62,7 +62,7 @@ Quem ganhou pode falar *ganhei* ou /vitoria: o bot pergunta aos admins se está 
 
 *Rankings*
 /ranking /trofeus /artilharia
-/derrotas /duplas /trios /meuperfil
+/derrotas /duplas /trios /meuperfil /meudesempenho /historico
 
 *Contagem de gols e assistências*
 Mande o *print* do fim da partida e escreva: _fiz 2 gols, dei 1 assistência_
@@ -335,7 +335,15 @@ class Bot {
       case 'derrotas': return this.dizRank(ctx, (m) => rank.derrotas(this.store, msg.chatId, m));
       case 'duplas': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 2, m));
       case 'trios': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 3, m));
-      case 'meuperfil': return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, msg.senderId, m));
+      case 'meuperfil': { // sem marcar: o seu; marcando (ou respondendo a mensagem): o da outra pessoa
+        const quem = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || msg.senderId;
+        return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, quem, m));
+      }
+      case 'meudesempenho': {
+        const quem = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || msg.senderId;
+        return this.dizRank(ctx, (m) => rank.desempenho(this.store, msg.chatId, quem, m));
+      }
+      case 'historico': return this.dizRank(ctx, (m) => rank.historico(this.store, msg.chatId, m, (c) => this.tituloCamp(c)));
       // contagem de gols e assistências (com print)
       case 'reg': case 'registrar': return this.contagem.reg(ctx, args);
       case 'ok': return this.contagem.ok(ctx);

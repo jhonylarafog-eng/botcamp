@@ -1,5 +1,11 @@
 // Cálculo dos rankings a partir das partidas finalizadas (tudo recalculado do histórico).
 
+const { variantes, usuario } = require('./castigo');
+
+const FUSO = 'America/Sao_Paulo';
+const diaDe = (ts) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: FUSO }); // AAAA-MM-DD
+const dataBR = (ts) => new Date(ts).toLocaleDateString('pt-BR', { timeZone: FUSO });
+
 const K = 32;               // sensibilidade do ELO
 const MIN_JOGOS_COMBO = 2;  // mínimo de jogos juntos pra entrar em melhor/pior dupla/trio
 
@@ -18,7 +24,13 @@ function calcular(store, chatId) {
   const jog = {};
   const combos = {};
   const get = (id) =>
-    (jog[id] ||= { id, jogos: 0, v: 0, d: 0, gols: 0, assist: 0, elo: 1000, titulos: 0, vices: 0 });
+    (jog[id] ||= { id, jogos: 0, v: 0, d: 0, gols: 0, assist: 0, elo: 1000, titulos: 0, vices: 0, seq: 0, melhorV: 0, piorD: 0, dias: {} });
+  // sequência atual (+ vitórias seguidas, - derrotas seguidas), melhores sequências e resultados por dia
+  const resultado = (g, ganhou, dia) => {
+    if (ganhou) { g.seq = g.seq > 0 ? g.seq + 1 : 1; g.melhorV = Math.max(g.melhorV, g.seq); }
+    else { g.seq = g.seq < 0 ? g.seq - 1 : -1; g.piorD = Math.max(g.piorD, -g.seq); }
+    if (dia) { const d = (g.dias[dia] ||= { v: 0, d: 0 }); ganhou ? d.v++ : d.d++; }
+  };
 
   const partidas = Object.values(store.data.partidas)
     .filter((p) => p.chatId === chatId && p.estado === 'finalizada')
@@ -33,17 +45,20 @@ function calcular(store, chatId) {
     const esperadoA = 1 / (1 + Math.pow(10, (eloB - eloA) / 400));
     const delta = K * ((aGanhou ? 1 : 0) - esperadoA);
 
+    const dia = p.finalizadaEm ? diaDe(p.finalizadaEm) : null;
     for (const id of A) {
       const g = get(id);
       g.jogos++;
       aGanhou ? g.v++ : g.d++;
       g.elo += delta;
+      resultado(g, aGanhou, dia);
     }
     for (const id of B) {
       const g = get(id);
       g.jogos++;
       aGanhou ? g.d++ : g.v++;
       g.elo -= delta;
+      resultado(g, !aGanhou, dia);
     }
     for (const [id, s] of Object.entries(p.stats || {})) {
       const g = get(id);
@@ -154,20 +169,65 @@ function combos(store, chatId, tamanho, mencoes) {
   return txt;
 }
 
+// acha a pessoa nos dados mesmo que o id venha em outra forma (número com/sem 9, @lid...)
+function acharJog(jog, id) {
+  if (jog[id]) return jog[id];
+  const alvo = new Set(variantes(usuario(id)));
+  return Object.values(jog).find((g) => variantes(usuario(g.id)).some((v) => alvo.has(v))) || null;
+}
+
+const pct = (v, d) => (v + d ? Math.round((v / (v + d)) * 100) + '%' : '-');
+
 function perfil(store, chatId, id, mencoes) {
   const { jog } = calcular(store, chatId);
-  const g = jog[id];
-  const nome = marca(id, mencoes);
+  const g = acharJog(jog, id);
+  const nome = marca(g ? g.id : id, mencoes);
   if (!g) return `📇 ${nome}\n\nAinda sem partidas finalizadas.`;
+  const seq = g.seq > 0 ? `${g.seq} vitória(s) seguida(s)` : g.seq < 0 ? `${-g.seq} derrota(s) seguida(s)` : 'nenhuma';
   return (
     `📇 ${nome}\n\n` +
     `📊 ELO: ${Math.round(g.elo)}\n` +
-    `🎮 Jogos: ${g.jogos} (${g.v}V ${g.d}D)\n` +
+    `🎮 Jogos: ${g.jogos} (${g.v}V ${g.d}D — ${pct(g.v, g.d)})\n` +
     `🏆 Títulos: ${g.titulos} | 🥈 Vices: ${g.vices}\n` +
-    `⚽ Gols: ${g.gols} | 🎯 Assistências: ${g.assist}`
+    `⚽ Gols: ${g.gols} | 🎯 Assistências: ${g.assist}\n` +
+    `🔥 Sequência atual: ${seq}\n` +
+    `📈 Melhor sequência de vitórias: ${g.melhorV}\n` +
+    `📉 Maior sequência de derrotas: ${g.piorD}`
   );
 }
 
+function desempenho(store, chatId, id, mencoes, agora = Date.now()) {
+  const { jog } = calcular(store, chatId);
+  const g = acharJog(jog, id);
+  const nome = marca(g ? g.id : id, mencoes);
+  const d = g && g.dias[diaDe(agora)];
+  if (!d || (!d.v && !d.d)) return `📅 ${nome} ainda não jogou hoje.`;
+  return (
+    `📅 *Desempenho de hoje* — ${nome}\n\n` +
+    `✅ Vitórias: ${d.v}\n` +
+    `❌ Derrotas: ${d.d}\n` +
+    `📊 Aproveitamento: ${pct(d.v, d.d)}`
+  );
+}
+
+// campeonatos já encerrados (do mais recente pro mais antigo), com os campeões marcados
+function historico(store, chatId, mencoes, nomeCamp = () => 'Campeonato', limite = 10) {
+  const fim = Object.values(store.data.campeonatos)
+    .filter((c) => c.chatId === chatId && c.status === 'fim')
+    .sort((a, b) => (b.encerradoEm || 0) - (a.encerradoEm || 0));
+  if (!fim.length) return '📜 *Histórico*\n\nNenhum campeonato terminou ainda.';
+  const linhas = fim.slice(0, limite).map((c, i) => {
+    let nome = 'Campeonato';
+    try { nome = nomeCamp(c) || nome; } catch (e) { /* camp antigo sem competição */ }
+    const modo = c.modo ? ` ${String(c.modo).toUpperCase()}` : '';
+    const quando = c.encerradoEm ? `${dataBR(c.encerradoEm)} — ` : '';
+    const campeoes = (c.campeaoJogadores || []).map((j) => marca(j, mencoes)).join(' ');
+    return `${i + 1}. ${quando}${nome}${modo}\n   🏆 ${c.campeao || '?'}${campeoes ? ` (${campeoes})` : ''}`;
+  });
+  const resto = fim.length > limite ? `\n\n_Mostrando os ${limite} mais recentes de ${fim.length}._` : '';
+  return `📜 *Histórico de campeonatos*\n\n${linhas.join('\n')}${resto}`;
+}
+
 module.exports = {
-  calcular, rankingElo, trofeus, artilharia, assistencias, derrotas, combos, perfil, nomeDe,
+  calcular, rankingElo, trofeus, artilharia, assistencias, derrotas, combos, perfil, desempenho, historico, nomeDe,
 };

@@ -14,7 +14,7 @@ Bot que organiza campeonatos **X1, X2 e X3** em grupos de WhatsApp. O jogo roda 
 6. Fim do jogo: `/placar 3x1` (seu time primeiro) e o adversário confirma com `/confirmar`. Empate: `/placar 2x2 pen 4x3`
 7. Cada jogador registra `/gols N` e `/assist N` da última partida
 
-Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`.
+Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, `/meudesempenho`, `/historico`.
 
 Admins do grupo (ou quem iniciou o campeonato) podem usar `/comecar`, `/cancelar` e `/forcar`.
 
@@ -144,6 +144,12 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/autorizar` (só o dono, dentro do grupo): libera o grupo. `/desautorizar` (só o dono): o bot avisa e sai do grupo.
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
+
+## Perfil, desempenho e histórico
+
+- `/meuperfil [@fulano]`: ELO, jogos (V/D e aproveitamento), títulos, vices, gols, assistências, sequência atual, melhor sequência de vitórias e maior sequência de derrotas. Sem marcar, mostra o seu; marcando (ou respondendo a mensagem de alguém), mostra o da pessoa.
+- `/meudesempenho [@fulano]`: vitórias, derrotas e aproveitamento **de hoje** (fuso de São Paulo).
+- `/historico`: os 10 últimos campeonatos encerrados do grupo (data, competição, modo e campeões marcados).
 
 ## História de amor (brincadeira)
 
