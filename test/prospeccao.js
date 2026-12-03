@@ -59,6 +59,19 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   jogo.on = false; await a.v.verificarProspeccao();
   assert.strictEqual(a.enviadas.length, 2); // retoma depois do jogo
 
+  // quem já jogou: nem a abertura registra, só avisa o dono
+  jogo.on = true; a = montar([]);
+  await a.dono(OI); jogo.on = false; await a.cliente('oi');
+  assert.strictEqual(a.enviadas.length, 0); assert.ok(a.avisos[0].includes('já jogou'));
+
+  // o histórico de quem jogou fica salvo depois que a partida acaba
+  const { Jogos } = require('../src/jogos');
+  const { Store } = require('../src/store');
+  const j = new Jogos(new Store(null));
+  j.marcarPartida('g@g.us', { jogadores: [{ id: '5545911112222@s.whatsapp.net' }] });
+  j.apagar('g@g.us');
+  assert.ok(j.jaJogou(['5545911112222@s.whatsapp.net'])); assert.ok(!j.jaJogou(['5545900000000@s.whatsapp.net']));
+
   console.log('✅ prospeccao: ok');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -157,4 +157,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 
 ## Modo prospecção
 
+Quem joga ou já jogou Cidade Dorme / Adivinha o Lugar nunca recebe nada do atendente (o histórico é salvo a partir desta versão).
+
+
 Ligar na Railway: `VENDAS_ATIVO=sim` e `VENDAS_MODO=prospeccao`. Só conversas em que o dono mandou a primeira mensagem com "teste sem custo" (ou "amostra sem custo") são atendidas. O atendente pede o material, avisa no Telegram, espera o dono enviar a foto/vídeo do teste, retoma 3 min depois (`VENDAS_ESPERA_TESTE_MIN`), negocia e manda o Pix. Avisa se disserem que pagaram, ou se ficarem 2 h em silêncio após o Pix (`VENDAS_PIX_AVISO_HORAS`). Preços em `src/vendas/prospeccao.js`.

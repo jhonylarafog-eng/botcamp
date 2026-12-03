@@ -482,9 +482,14 @@ const vendas = criarVendas({
   gerarId: () => (baileys.generateMessageIDV2 || baileys.generateMessageID)(sockAtual?.user?.id),
   baixar: (m, sock) => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }),
   obterSock: () => (estado.conectado ? sockAtual : null),
-  // quem está jogando não recebe resposta nem lembrete do atendente enquanto o jogo rola
+  // quem está jogando, ou já jogou Cidade Dorme / Adivinha o Lugar alguma vez, nunca recebe nada do atendente
   bloqueado: async (jid) => {
+    if (bot.jogos.jaJogou([jid])) return true;
     if (!sockAtual) return false;
+    for (const c of bot.jogos.gruposQueJogaram()) {
+      const formas = await participanteDe(sockAtual, c, jid);
+      if (bot.jogos.jaJogou(formas)) { bot.jogos.registrarJaJogou(c, formas); return true; }
+    }
     const chats = bot.jogos.chatsComPrivado();
     for (const c of chats) if (bot.jogos.estaJogando(c, await participanteDe(sockAtual, c, jid))) return true;
     return false;
@@ -503,6 +508,13 @@ bot.jogos.agendar = (ms, fn) => {
       console.error('[jogos] erro no prazo:', e.message);
     }
   }, ms);
+};
+// ao começar uma partida: salva todas as formas (número e LID) de cada jogador, mesmo que depois ele saia do grupo
+bot.jogos.aoJogar = (chatId, ids) => {
+  if (!sockAtual) return;
+  (async () => {
+    for (const id of ids) bot.jogos.registrarJaJogou(chatId, await participanteDe(sockAtual, chatId, id));
+  })().catch((e) => console.error('[jogos] registro de jogadores:', e.message));
 };
 let jogosRearmados = false;
 const vigia = criarVigia({ bot, store, lembrarEnviado });

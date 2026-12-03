@@ -139,10 +139,31 @@ class Jogos {
     // jogo de um tipo desligado que ficou parado de antes do desligamento: some
     for (const [chatId, g] of Object.entries(this.todos())) if (!this.ativo(g.tipo)) this.apagar(chatId);
     for (const [chatId, g] of Object.entries(this.todos())) {
+      if (g.tipo !== 'quiz' && g.fase !== 'inscricoes') this.marcarPartida(chatId, g); // partida que já estava rolando
       if (!g.token || !g.fim) continue;
       const t = g.token;
       this.agendar(Math.max(1000, g.fim - this.agora()), () => this.vencer(chatId, t));
     }
+  }
+
+  // quem já jogou Cidade Dorme ou Adivinha o Lugar (fica salvo pra sempre): o atendente de vendas nunca fala com essas pessoas
+  registrarJaJogou(chatId, ids) {
+    const d = (this.store.data.jaJogaram = this.store.data.jaJogaram || {});
+    for (const id of ids || []) if (id) d[chave(id)] = chatId;
+    this.store.salvar();
+  }
+
+  jaJogou(formas) {
+    const d = this.store.data.jaJogaram || {};
+    return (formas || []).some((f) => !!d[chave(f)]);
+  }
+
+  gruposQueJogaram() { return [...new Set(Object.values(this.store.data.jaJogaram || {}))]; }
+
+  marcarPartida(chatId, g) {
+    const ids = (g.jogadores || []).map((p) => p.id || p);
+    this.registrarJaJogou(chatId, ids);
+    if (this.aoJogar) this.aoJogar(chatId, ids); // o conector guarda também o número/LID de cada um
   }
 
   // chats com jogo em que os jogadores podem mandar comandos no privado
@@ -503,6 +524,7 @@ class Jogos {
       ...Array(n - assassinos - 2).fill('cidadao'),
     ]);
     g.jogadores.forEach((p, i) => { p.papel = papeis[i]; p.vivo = true; });
+    this.marcarPartida(chatId, g);
     g.fase = 'noite';
     g.inicio = this.agora();
     g.rodada = 1;
@@ -670,6 +692,7 @@ class Jogos {
     const n = g.jogadores.length;
     if (n < 3) return [this.say(chatId, `Precisa de pelo menos 3 jogadores (tem ${n}).`)];
     const sorteados = this.sortearLugares(n);
+    this.marcarPartida(chatId, g);
     g.lugares = {};
     g.jogadores.forEach((p, i) => { g.lugares[p.id] = sorteados[i]; });
     g.ordem = this.embaralhar(g.jogadores.map((p) => p.id));

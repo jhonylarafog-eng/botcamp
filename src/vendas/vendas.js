@@ -396,9 +396,10 @@ function criarVendas(opcoes = {}) {
     if (ult && ult.role === role) ult.content += '\n' + texto;
     else chat.historico.push({ role, content: texto });
   }
-  function mensagemDoDono(jid, c) {
+  async function mensagemDoDono(jid, c, key) {
     let chat = estado.chats[jid];
     if (c.tipo === 'texto' && P.ABERTURA.test(c.texto) && !chat?.prospec) {
+      if (await bloqueado(jid, key)) return avisarDono(`🎮 Essa pessoa joga ou já jogou no bot\n${contato(jid)}\n\nO atendente não vai falar com ela.`, 'jogador-' + jid);
       chat = chatDe(jid);
       Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
       anotar(chat, 'assistant', c.texto);
@@ -429,7 +430,7 @@ function criarVendas(opcoes = {}) {
     const t = agora().getTime();
     for (const [jid, chat] of Object.entries(estado.chats)) {
       if (!chat.prospec || chat.pausado) continue;
-      if (chat.retomarEm && t >= chat.retomarEm && !(await bloqueado(jid))) { // jogando: a retomada espera
+      if (chat.retomarEm && t >= chat.retomarEm && !(await bloqueado(jid))) { // jogador: nunca retoma
         await naFila(jid, async () => {
           if (!chat.retomarEm || chat.pausado) return;
           await enviar(sock, jid, P.RETOMADA);
@@ -462,22 +463,28 @@ function criarVendas(opcoes = {}) {
   }
 
   // Chamado pelo whatsapp.js pra toda mensagem de conversa privada. Volta rápido (só enfileira).
-  // quem está no meio de um jogo do grupo não conversa com o atendente (opcoes.bloqueado decide); erro = não bloqueia
-  async function bloqueado(jid) {
-    try { return !!(opcoes.bloqueado && await opcoes.bloqueado(jid)); } catch (e) { return false; }
+  // quem joga ou já jogou no grupo não conversa com o atendente (opcoes.bloqueado decide); erro = não bloqueia
+  // confere todas as formas conhecidas da pessoa (número e LID)
+  async function bloqueado(jid, key = {}) {
+    const apelidos = Object.entries(estado.apelidos || {}).filter(([, v]) => v === jid).map(([f]) => f);
+    const formas = new Set([jid, key.remoteJid, key.remoteJidAlt, key.senderPn, key.senderLid, ...apelidos].filter(ehPrivado));
+    for (const f of formas) {
+      try { if (opcoes.bloqueado && await opcoes.bloqueado(f)) return true; } catch (e) { /* segue */ }
+    }
+    return false;
   }
 
   async function receber(sock, m) {
     if (!ativo || !m.message) return;
     const jid = prospec ? conversaDe(m.key) : m.key.remoteJid;
-    if (!m.key.fromMe && await bloqueado(m.key.remoteJid)) return; // em jogo: o atendente "não existe".
+    if (!m.key.fromMe && await bloqueado(jid, m.key)) return; // joga ou já jogou: o atendente "não existe".
     const c = classificar(m.message);
     if (!c) return;
 
     // mensagem do próprio dono (digitada no celular do chip)
     if (m.key.fromMe) {
       if (meusIds.has(m.key.id)) return;
-      if (prospec) return mensagemDoDono(jid, c);
+      if (prospec) return mensagemDoDono(jid, c, m.key);
       const chat = chatDe(jid);
       if (agora().getTime() - (chat.ultimoEnvio || 0) < 8000) return; // eco de algo que o atendente acabou de mandar
       if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') {
@@ -684,7 +691,7 @@ function criarVendas(opcoes = {}) {
     for (const [jid, chat] of Object.entries(estado.chats)) {
       if (enviados >= 5 || (estado.lembretesDia || 0) >= lemDia) break;
       if (!elegivelLembrete(jid, chat)) continue;
-      if (await bloqueado(jid)) continue; // está jogando: o lembrete espera (não é gasto)
+      if (await bloqueado(jid)) continue; // joga ou já jogou: nunca recebe lembrete
       let saiu = false;
       await naFila(jid, async () => {
         if (!elegivelLembrete(jid, chat)) return;
