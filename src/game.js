@@ -21,7 +21,7 @@ const AJUDA = `⚽ *Bot de Campeonato*
 (admin) coloque *aleatorio* no final (ex.: /iniciarcampx3 aleatorio) — todo mundo escolhe um time e, quando encher, o bot embaralha todo mundo e sorteia os confrontos
 Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar. Entrou, não sai mais
 /listacamp ou /listatimes — times livres e preenchidos (marca quem está em cada time). Depois que o camp fecha, mostra os jogos da rodada: quem joga, a sala e quem já venceu
-(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time; o primeiro reserva entra no lugar
+(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time · atalho: /RM (ex.: /RM @fulano · /RM eu); o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
@@ -298,7 +298,7 @@ class Bot {
       }
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
-      case 'removertime': return this.removerTime(ctx, camp, args);
+      case 'removertime': case 'rm': return this.removerTime(ctx, camp, args);
       case 'reserva': return this.entrarReserva(ctx, camp);
       case 'sairreserva': return this.sairReserva(ctx, camp);
       case 'reservas': return this.listaReservas(ctx, camp);

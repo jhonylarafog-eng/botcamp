@@ -374,5 +374,13 @@ console.log('✅ listatimes em andamento / votacao bloqueada: ok');
   assert.match(tx(rs), /saiu do/);
   assert.ok(!camp().clubes[0].jogadores.includes(ADMe) && camp().clubes[0].jogadores.includes(id(120)));
   assert.match(tx(dz(ADMe, '/removertime eu')), /não está em nenhum time/);
+  // atalho /RM (maiúsculas também): remove os outros e a si mesmo
+  assert.match(tx(dz(ADMe, '/RM @x', { mentions: [id(121)] })), /removido do/);
+  assert.ok(!camp().clubes.some((c) => c.jogadores.includes(id(121))));
+  dz(ADMe, nomes[1]);
+  assert.ok(camp().clubes[1].jogadores.includes(ADMe));
+  assert.match(tx(dz(ADMe, '/rm eu')), /saiu do/);
+  assert.ok(!camp().clubes[1].jogadores.includes(ADMe));
+  assert.match(tx(dz(id(120), '/RM @x', { mentions: [id(120)] })), /Só admin/);
 }
 console.log('✅ removertime eu: ok');
