@@ -735,7 +735,7 @@ class Bot {
     });
     const rolando = partidas.filter((p) => p.estado !== 'finalizada').length;
     let txt = `📋 *${camp.nomeRodada}* — ${rolando ? `${rolando} jogo${rolando === 1 ? '' : 's'} em aberto` : 'todos os jogos terminaram'}\n\n${blocos.join('\n\n')}`;
-    if (camp.passaram.length) txt += `\n\n➡️ Já classificados nesta fase: ${camp.passaram.join(', ')}`;
+    if (camp.passaram.length) txt += `\n\n➡️ *Já classificados nesta fase:*\n${this.classificadosTxt(camp, mencoes)}`;
     const reservas = camp.reservas || [];
     if (reservas.length) { txt += `\n\n🪑 Reservas: ${reservas.map(tag).join(' ')}`; mencoes.push(...reservas); }
     say(txt, [...new Set(mencoes)]);
@@ -1394,6 +1394,16 @@ class Bot {
     );
   }
 
+  // clubes já classificados na fase, cada um com os jogadores marcados (devolve o texto e junta as marcações)
+  classificadosTxt(camp, mencoes = []) {
+    return camp.passaram.map((nome) => {
+      const c = camp.clubes.find((x) => x.nome === nome);
+      const js = c ? c.jogadores : [];
+      mencoes.push(...js);
+      return `▸ *${nome}*${js.length ? ' — ' + js.map(tag).join(' ') : ''}`;
+    }).join('\n');
+  }
+
   textoPlacar(p) {
     if (!p.placar) return `${p.timeA.clube} x ${p.timeB.clube} — vitória do ${p.vencedor || '?'}`;
     let t = `${p.timeA.clube} ${p.placar.a} x ${p.placar.b} ${p.timeB.clube}`;
@@ -1443,10 +1453,14 @@ class Bot {
     p.estado = 'finalizada';
     p.finalizadaEm = Date.now();
     const venc = aGanhou ? p.timeA : p.timeB;
+    const perd = aGanhou ? p.timeB : p.timeA;
+    const nomes = (t) => t.jogadores.map(tag).join(' ') || '_(sem jogadores)_';
     ctx.say(
-      `✅ *FIM DE JOGO*\n${this.textoPlacar(p)}\n\n🎉 Avança: *${p.vencedor}*\n\n` +
+      `✅ *FIM DE JOGO*\n${this.textoPlacar(p)}\n\n` +
+      `🎉 Avança: *${p.vencedor}*\n${nomes(venc)}\n\n` +
+      `😔 Eliminado: *${p.perdedor}*\n${nomes(perd)}\n\n` +
       `Mandem suas stats: /gols N e /assist N`,
-      venc.jogadores
+      [...venc.jogadores, ...perd.jogadores]
     );
     camp.passaram.push(p.vencedor);
 
@@ -1530,8 +1544,9 @@ class Bot {
       return `${icone[p.estado]} *${p.num})* ${p.timeA.clube} x ${p.timeB.clube}${extra}`;
     });
     let txt = `📋 *${camp.nomeRodada}*\n\n${linhas.join('\n')}`;
-    if (camp.passaram.length) txt += `\n\nJá classificados nesta fase: ${camp.passaram.join(', ')}`;
-    say(txt);
+    const mencoes = [];
+    if (camp.passaram.length) txt += `\n\n➡️ *Já classificados nesta fase:*\n${this.classificadosTxt(camp, mencoes)}`;
+    say(txt, [...new Set(mencoes)]);
   }
 }
 

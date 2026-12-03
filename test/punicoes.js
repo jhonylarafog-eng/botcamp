@@ -408,6 +408,26 @@ console.log('✅ removertime eu: ok');
   assert.match(tx(rs), /Completei 3 vagas/);
   assert.equal(camp().partidas.length + 0, 1, 'com 3 times: 1 jogo e 1 folga');
   assert.equal(camp().passaram.length, 1);
+  // vitória confirmada: marca o time que ganhou e o que perdeu; a lista marca os classificados (inclusive quem folgou)
+  {
+    const pt = h.store.data.partidas[camp().partidas[0]] || camp().partidas[0];
+    // antes de acabar o jogo: o time que folgou já está classificado e a lista marca todos os jogadores dele
+    const folgou = camp().clubes.find((c) => c.nome === camp().passaram[0]);
+    const l = dz(ADMc, '/listatimes').find((r) => /Já classificados/.test(r.text || ''));
+    assert.ok(l, 'lista mostra os classificados');
+    for (const j of folgou.jogadores) {
+      assert.ok(l.mentions.includes(j) && l.text.includes('@' + j.split('@')[0]), 'marca quem já está classificado');
+    }
+    const ganhador = pt.timeA.jogadores[0];
+    const rv = dz(ADMc, '/vitoria @x', { mentions: [ganhador] });
+    const fim = rv.find((r) => /FIM DE JOGO/.test(r.text || ''));
+    assert.ok(fim, 'mensagem de fim de jogo');
+    for (const j of [...pt.timeA.jogadores, ...pt.timeB.jogadores]) {
+      assert.ok(fim.mentions.includes(j), 'marca todo mundo dos dois times');
+      assert.ok(fim.text.includes('@' + j.split('@')[0]), 'e escreve a marcação no texto');
+    }
+    assert.match(fim.text, /Eliminado/);
+  }
   // sem gente suficiente sem histórico: não completa
   const h2 = novo(15);
   const dz2 = (quem, texto, extra = {}) => h2.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMc, mentions: [], ...extra });

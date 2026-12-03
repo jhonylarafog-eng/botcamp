@@ -156,6 +156,10 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Quando um admin tira alguém de um time (`/removertime`), **o primeiro reserva entra automaticamente no lugar**, no mesmo time, e também nas partidas que ainda não terminaram. No camp aberto, quem sobrar no sorteio vira reserva e, se alguém sair antes de fechar, o reserva entra. Sem reserva, o time fica com menos gente.
 - `/removertime` agora também funciona com o campeonato em andamento. Um admin que quer sair do próprio time manda `/removertime eu`. O atalho **`/RM`** faz o mesmo: `/RM @fulano` remove outra pessoa e `/RM eu` você sai.
 
+### Marcações no fim do jogo e na lista
+- Quando a vitória é confirmada, o bot mostra os dois times e marca **todo mundo**: quem avança e quem foi eliminado.
+- Em /listatimes e /status, os clubes **já classificados** na fase aparecem com todos os jogadores marcados.
+
 ### Camp com 3 times e /completar
 - No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).
 - **/completar** (admin, durante as inscrições): preenche as vagas que faltam (ex.: um time inteiro faltando) sorteando membros do grupo que **não têm histórico de partidas e nunca mandaram mensagem no grupo**, e já começa o camp. Se não houver gente suficiente assim, não completa e avisa. O bot só sabe quem falou a partir do momento em que esta versão entrou no ar.
