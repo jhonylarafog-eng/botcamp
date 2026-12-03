@@ -12,8 +12,8 @@ const LEMBRETE = 'Oi! Passando só pra saber se ainda tem interesse. Se não for
 // [serviço, oferta inicial, mínimo]
 const TABELA = [
   ['3 fotos de ambientes mobiliados', 60, 45],
-  ['vídeo tour de até 30 segundos feito com as fotos', 120, 90],
-  ['vídeo de apresentador com motion design, até 60 segundos', 150, 110],
+  ['vídeo de passeio pelo imóvel, até 30 segundos, já incluindo mobiliar até 3 cômodos', 120, 90],
+  ['vídeo do próprio cliente ou corretor falando, com motion design por cima, até 60 segundos (ele grava e envia)', 150, 110],
 ];
 
 function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase }) {
