@@ -154,3 +154,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, listas de times) **marcam as pessoas** que aparecem.
 - Quando o camp chega na hora de escolher o time, o bot **abre o grupo** (se estiver fechado) e **marca todo mundo** na mensagem das inscrições.
 - `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).
+
+## Modo prospecção
+
+Ligar na Railway: `VENDAS_ATIVO=sim` e `VENDAS_MODO=prospeccao`. Só conversas em que o dono mandou a primeira mensagem com "teste sem custo" (ou "amostra sem custo") são atendidas. O atendente pede o material, avisa no Telegram, espera o dono enviar a foto/vídeo do teste, retoma 3 min depois (`VENDAS_ESPERA_TESTE_MIN`), negocia e manda o Pix. Avisa se disserem que pagaram, ou se ficarem 2 h em silêncio após o Pix (`VENDAS_PIX_AVISO_HORAS`). Preços em `src/vendas/prospeccao.js`.

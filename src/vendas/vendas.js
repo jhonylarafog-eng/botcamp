@@ -31,6 +31,7 @@
 const fs = require('fs');
 const path = require('path');
 const { montarPrompt } = require('./prompt');
+const P = require('./prospeccao');
 
 const API_CLAUDE = 'https://api.anthropic.com/v1/messages';
 const API_GROQ = 'https://api.groq.com/openai/v1/audio/transcriptions';
@@ -38,7 +39,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -150,6 +151,9 @@ function criarVendas(opcoes = {}) {
   const lemIdadeMaxMs = 4 * 24 * 3_600_000;
   const ignorar = new Set((env.VENDAS_IGNORAR || '').split(/[,\s]+/).map(soDigitos).filter(Boolean));
 
+  const prospec = String(env.VENDAS_MODO || '').toLowerCase() === 'prospeccao';
+  const retomarMs = Number(env.VENDAS_ESPERA_TESTE_MIN ?? 3) * 60_000;
+  const pixAvisoMs = Number(env.VENDAS_PIX_AVISO_HORAS || 2) * 3_600_000;
   const arquivo = path.join(dataDir, 'vendas.json');
   let estado = { chats: {}, dia: '', totalDia: 0 };
   try {
@@ -268,7 +272,9 @@ function criarVendas(opcoes = {}) {
   }
 
   // ---------- IA: Claude ou Gemini ----------
-  const sistemaAtual = () => montarPrompt({
+  const faseAtual = 'conversa';
+  const sistemaAtual = (fase = faseAtual) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
+    fase,
     pixChave: env.PIX_CHAVE,
     pixDono: env.PIX_DONA,
     pixTipo: env.PIX_TIPO,
@@ -309,9 +315,9 @@ function criarVendas(opcoes = {}) {
     }));
   }
 
-  async function perguntarGemini(mensagens) {
+  async function perguntarGemini(mensagens, sistema) {
     const corpo = {
-      systemInstruction: { parts: [{ text: sistemaAtual() }] },
+      systemInstruction: { parts: [{ text: sistema }] },
       contents: paraGemini(mensagens),
       generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
     };
@@ -327,10 +333,12 @@ function criarVendas(opcoes = {}) {
     throw ultimoErro;
   }
 
-  const perguntarIA = (mensagens) => (provedor === 'gemini' ? perguntarGemini(mensagens) : perguntarClaude(mensagens));
+  const perguntarIA = (mensagens, fase) => {
+    const sistema = sistemaAtual(fase); // montado já, pra não misturar a fase de conversas simultâneas
+    return provedor === 'gemini' ? perguntarGemini(mensagens, sistema) : perguntarClaude(mensagens, sistema);
+  };
 
-  async function perguntarClaude(mensagens) {
-    const sistema = sistemaAtual();
+  async function perguntarClaude(mensagens, sistema) {
     let ultimoErro;
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       try {
@@ -373,6 +381,70 @@ function criarVendas(opcoes = {}) {
     try { await sock.sendPresenceUpdate('paused', jid); } catch (e) { /* ok */ }
   }
 
+  // ---------- prospecção ----------
+  // a mesma pessoa pode aparecer como número ou como LID: guarda as duas formas
+  function conversaDe(key) {
+    estado.apelidos = estado.apelidos || {};
+    const formas = [key.remoteJid, key.remoteJidAlt, key.senderPn, key.senderLid].filter(ehPrivado);
+    const achada = formas.map((f) => estado.apelidos[f] || (estado.chats[f] && f)).find(Boolean);
+    const jid = achada || key.remoteJid;
+    if (estado.chats[jid]) for (const f of formas) estado.apelidos[f] = jid;
+    return jid;
+  }
+  function anotar(chat, role, texto) {
+    const ult = chat.historico[chat.historico.length - 1];
+    if (ult && ult.role === role) ult.content += '\n' + texto;
+    else chat.historico.push({ role, content: texto });
+  }
+  function mensagemDoDono(jid, c) {
+    let chat = estado.chats[jid];
+    if (c.tipo === 'texto' && P.ABERTURA.test(c.texto) && !chat?.prospec) {
+      chat = chatDe(jid);
+      Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
+      anotar(chat, 'assistant', c.texto);
+      salvar();
+      return;
+    }
+    if (!chat?.prospec || chat.fase === 'encerrado') return;
+    if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') { chat.pausado = false; chat.motivo = ''; salvar(); return; }
+    const midia = c.tipo === 'imagem' || c.tipo === 'video';
+    const livre = !chat.pausado || chat.motivo === 'dono assumiu';
+    if (midia && livre && chat.respondeu && chat.fase !== 'negociando') {
+      // teste enviado: espera uns minutos (podem vir mais arquivos) e retoma
+      chat.pausado = false; chat.motivo = ''; chat.fase = 'aguardando_teste';
+      chat.retomarEm = agora().getTime() + retomarMs;
+      anotar(chat, 'assistant', '[teste com marca d\'água enviado]');
+    } else {
+      anotar(chat, 'assistant', midia ? '[arquivo enviado]' : c.texto || '[mensagem enviada]');
+      // texto do dono enquanto prepara o teste não desliga o atendente
+      if (!midia && chat.fase !== 'aguardando_teste' && !chat.pausado) { chat.pausado = true; chat.motivo = 'dono assumiu'; }
+    }
+    salvar();
+  }
+
+  // Retoma depois do teste e avisa sobre Pix sem resposta. Chamado a cada 30 s (e nos testes).
+  async function verificarProspeccao() {
+    const sock = opcoes.obterSock && opcoes.obterSock();
+    if (!ativo || !prospec || !sock) return;
+    const t = agora().getTime();
+    for (const [jid, chat] of Object.entries(estado.chats)) {
+      if (!chat.prospec || chat.pausado) continue;
+      if (chat.retomarEm && t >= chat.retomarEm) {
+        await naFila(jid, async () => {
+          if (!chat.retomarEm || chat.pausado) return;
+          await enviar(sock, jid, P.RETOMADA);
+          chat.retomarEm = 0; chat.fase = 'negociando'; chat.ultimaRespostaBot = agora().getTime();
+          anotar(chat, 'assistant', P.RETOMADA);
+          salvar();
+        });
+      }
+      if (chat.pixEm && t - chat.pixEm >= pixAvisoMs) {
+        chat.pixEm = 0; salvar();
+        await avisarDono(`🔎 Pix enviado e sem resposta\n${contato(jid, chat.nome)}\n\nConfira no banco se caiu. A conversa continua aberta.`);
+      }
+    }
+  }
+
   // ---------- fila por conversa ----------
   const pendentes = new Map(); // jid -> [{ m, c }]
   const timers = new Map();
@@ -397,14 +469,15 @@ function criarVendas(opcoes = {}) {
 
   async function receber(sock, m) {
     if (!ativo || !m.message) return;
-    const jid = m.key.remoteJid;
-    if (!m.key.fromMe && await bloqueado(jid)) return; // em jogo: o atendente "não existe".
+    const jid = prospec ? conversaDe(m.key) : m.key.remoteJid;
+    if (!m.key.fromMe && await bloqueado(m.key.remoteJid)) return; // em jogo: o atendente "não existe".
     const c = classificar(m.message);
     if (!c) return;
 
     // mensagem do próprio dono (digitada no celular do chip)
     if (m.key.fromMe) {
       if (meusIds.has(m.key.id)) return;
+      if (prospec) return mensagemDoDono(jid, c);
       const chat = chatDe(jid);
       if (agora().getTime() - (chat.ultimoEnvio || 0) < 8000) return; // eco de algo que o atendente acabou de mandar
       if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') {
@@ -427,8 +500,22 @@ function criarVendas(opcoes = {}) {
     const ts = Number(m.messageTimestamp?.toNumber ? m.messageTimestamp.toNumber() : m.messageTimestamp) || 0;
     if (ts && agora().getTime() - ts * 1000 > idadeMaxMs) return; // mensagem velha (bot ficou fora do ar)
 
+    if (prospec && (!estado.chats[jid]?.prospec || estado.chats[jid].fase === 'encerrado')) return; // só quem o dono chamou
     const chat = chatDe(jid);
     if (m.pushName) chat.nome = m.pushName;
+    if (prospec) {
+      chat.respondeu = true; chat.pixEm = 0;
+      if (c.tipo === 'texto' && P.RECUSA.test(c.texto)) {
+        chat.fase = 'encerrado'; chat.retomarEm = 0; salvar();
+        clearTimeout(timers.get(jid)); pendentes.delete(jid);
+        return naFila(jid, () => enviar(sock, jid, P.DESPEDIDA));
+      }
+      if (chat.retomarEm) { chat.retomarEm = 0; chat.fase = 'negociando'; } // respondeu antes da retomada
+      else if (chat.fase === 'aguardando_teste' && !chat.pausado) {
+        anotar(chat, 'user', c.texto || `[cliente enviou ${c.tipo}]`); salvar();
+        return avisarDono(`📎 Mais uma mensagem enquanto você prepara o teste\n${contato(jid, chat.nome)}\n${c.texto || c.tipo}`, 'extra-' + jid);
+      }
+    }
     chat.lembretes = 0; chat.ultimoLembrete = 0; // o cliente voltou a falar: zera a contagem
     if (c.tipo === 'texto') chat.parar = PARAR.test(c.texto);
     if (chat.pausado) return;
@@ -510,7 +597,7 @@ function criarVendas(opcoes = {}) {
 
     let resposta;
     try {
-      resposta = await perguntarIA(mensagens);
+      resposta = await perguntarIA(mensagens, chat.fase);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, e.message);
       await avisarDono(`⚠️ O atendente não conseguiu responder um cliente (${contato(jid, chat.nome)}). Pode ser limite de uso ou crédito da API acabando. Responda você por enquanto.`, 'falha-ia');
@@ -535,7 +622,15 @@ function criarVendas(opcoes = {}) {
       } catch (e) { log.error('[vendas] falha ao enviar:', e.message); }
     }
 
+    if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); salvar(); }
+
     for (const a of acoes) {
+      if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }
+      if (a.tipo === 'TESTE') {
+        chat.fase = 'aguardando_teste'; salvar();
+        await avisarDono(`🎬 Pediram o TESTE\n${contato(jid, chat.nome)}\n\n${a.motivo || '(sem resumo)'}\n\nEnvie a foto ou o vídeo com marca d'água na própria conversa. Eu retomo alguns minutos depois.`);
+        continue;
+      }
       chat.pausado = true;
       chat.motivo = a.tipo === 'PAGAMENTO' ? 'cliente disse que pagou' : 'precisa do dono';
       salvar();
@@ -555,6 +650,7 @@ function criarVendas(opcoes = {}) {
 
   function elegivelLembrete(jid, chat) {
     if (!ehPrivado(jid) || chat.pausado || chat.parar) return false;
+    if (prospec ? !chat.prospec || !chat.respondeu || (chat.lembretes || 0) >= 1 || !['conversa', 'negociando'].includes(chat.fase) || chat.retomarEm || chat.pixEm || agora().getTime() - (chat.ultimaRespostaBot || 0) < 24 * 3_600_000 : chat.prospec) return false;
     if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
     if (pendentes.has(jid) || timers.has(jid)) return false;
     const h = chat.historico || [];
@@ -567,6 +663,7 @@ function criarVendas(opcoes = {}) {
   }
 
   function textoLembrete(jid, chat, n) {
+    if (prospec) return P.LEMBRETE;
     const variantes = LEMBRETES[Math.min(n, LEMBRETES.length) - 1];
     const base = variantes[soDigitos(jid).length % variantes.length];
     const nome = primeiroNome(chat.nome);
@@ -612,13 +709,17 @@ function criarVendas(opcoes = {}) {
   }
 
   function iniciarLembretes() {
+    if (ativo && prospec) {
+      const p = setInterval(() => verificarProspeccao().catch((e) => log.error('[vendas] prospecção:', e.message)), 30_000);
+      if (p.unref) p.unref();
+    }
     if (!ativo || !lembretesOn) return null;
     const t = setInterval(() => verificarLembretes().catch((e) => log.error('[vendas] lembretes:', e.message)), 10 * 60_000);
     if (t.unref) t.unref();
     return t;
   }
 
-  return { ativo, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, iniciarLembretes, _estado: () => estado };
+  return { ativo, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };

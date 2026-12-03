@@ -1,0 +1,55 @@
+// Testes do modo prospecção (sem internet).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { criarVendas } = require('../src/vendas/vendas');
+
+const esperar = () => new Promise((r) => setTimeout(r, 40));
+function montar(respostas) {
+  const rel = { t: new Date('2026-12-03T13:00:00Z').getTime() };
+  const enviadas = []; const avisos = [];
+  const fetch = async (url, o) => {
+    if (url.includes('telegram')) { avisos.push(JSON.parse(o.body).text); return { ok: true }; }
+    return { ok: true, json: async () => ({ content: [{ type: 'text', text: respostas.shift() || 'ok' }] }) };
+  };
+  const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
+  const v = criarVendas({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'p-')), fetch, dormir: async () => {}, log: { error() {}, log() {} },
+    agora: () => new Date(rel.t), obterSock: () => sock, baixar: async () => Buffer.from('x'),
+    env: { VENDAS_ATIVO: 'sim', VENDAS_MODO: 'prospeccao', ANTHROPIC_API_KEY: 'k', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', PIX_CHAVE: 'chave-pix', VENDAS_ESPERA_MS: '0' } });
+  let n = 0;
+  const msg = (fromMe, message, jid = '5545999990000@s.whatsapp.net', extra = {}) => v.receber(sock, { key: { remoteJid: jid, fromMe, id: 'm' + ++n, ...extra }, message });
+  const dono = async (t, j) => { await msg(true, { conversation: t }, j); await esperar(); };
+  const cliente = async (t, j, e) => { await msg(false, { conversation: t }, j, e); await esperar(); };
+  const midia = async () => { await msg(true, { imageMessage: {} }); await esperar(); };
+  return { v, rel, enviadas, avisos, dono, cliente, midia };
+}
+const OI = 'Oi! Posso fazer um teste sem custo?';
+
+(async () => {
+  let a = montar([]);
+  await a.cliente('oi, sou seu amigo'); assert.strictEqual(a.enviadas.length, 0); // desconhecido é ignorado
+
+  a = montar(['Manda a foto', 'Vou preparar [[TESTE|sala vazia]]', 'São R$ 60\n\nchave-pix']);
+  await a.dono(OI); assert.strictEqual(a.enviadas.length, 0);
+  await a.cliente('quero'); await a.cliente('segue a foto');
+  assert.strictEqual(a.avisos.length, 1); assert.strictEqual(a.enviadas.length, 2);
+  await a.dono('já já te mando'); await a.midia();
+  await a.v.verificarProspeccao(); assert.strictEqual(a.enviadas.length, 2); // ainda esperando
+  a.rel.t += 4 * 60_000; await a.v.verificarProspeccao();
+  assert.ok(a.enviadas[2].startsWith('Conseguiu ver'));
+  await a.cliente('gostei, quanto é?'); assert.ok(a.enviadas.includes('chave-pix'));
+  a.rel.t += 3 * 3_600_000; await a.v.verificarProspeccao();
+  assert.ok(a.avisos[a.avisos.length - 1].includes('sem resposta'));
+
+  a = montar([]);
+  await a.dono(OI); await a.cliente('sem interesse'); await a.cliente('oi');
+  assert.strictEqual(a.enviadas.length, 1); // despede e nunca mais fala
+
+  a = montar(['Oi!']);
+  await a.dono(OI); await a.cliente('oi', '123@lid', { senderPn: '5545999990000@s.whatsapp.net' });
+  assert.strictEqual(a.enviadas.length, 1); // reconhece resposta que chega como LID
+
+  console.log('✅ prospeccao: ok');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

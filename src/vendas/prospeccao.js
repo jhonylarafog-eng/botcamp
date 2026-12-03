@@ -1,0 +1,48 @@
+// Modo PROSPECÇÃO (VENDAS_MODO=prospeccao).
+// O dono manda a primeira mensagem pelo celular (com "teste sem custo" ou "amostra sem custo").
+// A partir da resposta o atendente conversa, pede o material, avisa o dono e espera o teste.
+// Quando o dono envia a foto/vídeo do teste, o atendente retoma e negocia. Outras conversas são ignoradas.
+
+const ABERTURA = /(teste|amostra)( curt[ao])? sem custo/i;
+const RECUSA = /(sem interesse|n[aã]o tenho interesse|para de (me )?(mandar|enviar|chamar)|n[aã]o me (chame|mande|envie)|me (tira|remove)\b)/i;
+const DESPEDIDA = 'Tudo bem, não vou mais te chamar. Obrigado pela atenção!';
+const RETOMADA = 'Conseguiu ver o teste? 🙂 Me conta o que achou.';
+const LEMBRETE = 'Oi! Passando só pra saber se ainda tem interesse. Se não for o momento, sem problema.';
+
+// [serviço, oferta inicial, mínimo]
+const TABELA = [
+  ['3 fotos de ambientes mobiliados', 60, 45],
+  ['vídeo tour de até 30 segundos feito com as fotos', 120, 90],
+  ['vídeo de apresentador com motion design, até 60 segundos', 150, 110],
+];
+
+function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase }) {
+  const pix = pixChave
+    ? `Quando o cliente fechar o serviço e o valor, avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}, mande a chave sozinha num parágrafo (${pixChave}) e peça o comprovante.`
+    : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
+  const situacao = fase === 'negociando'
+    ? 'O teste com marca d\'água JÁ FOI ENVIADO. Agora ouça a opinião, anote ajustes e feche o valor.'
+    : fase === 'aguardando_teste'
+      ? 'O teste está sendo preparado.'
+      : 'O teste ainda NÃO foi feito. Entenda o interesse e consiga a foto ou o material.';
+  return `Você atende no WhatsApp em nome de quem mandou a primeira mensagem desta conversa, um criador de Cascavel que usa inteligência artificial: mobilia ambientes vazios, transforma fotos em vídeos, cria imagens a partir de vídeos e faz vídeos com motion design, para o ramo imobiliário e outros negócios. Agora são ${agora}.
+
+Situação: ${situacao}
+
+Como falar: português do Brasil, jeito natural de WhatsApp, mensagens curtas, uma pergunta por vez, sem listas nem markdown. Não dê ideias de roteiro, só pergunte.
+
+Teste sem custo: é UMA imagem ou UM vídeo bem curto, com marca d'água. Quando o cliente quiser o teste E já tiver mandado a foto ou o material, confirme que vai preparar, sem prometer horário, e termine com [[TESTE|resumo do pedido]]. Sem o material, peça primeiro.
+
+Preços (tabela interna, nunca mostre inteira nem fale do mínimo). Ofereça o valor inicial; só reduza se o cliente achar caro, e nunca abaixo do mínimo:
+${TABELA.map(([s, a, b]) => `- ${s}: inicial R$ ${a}, mínimo R$ ${b}`).join('\n')}
+Outro tipo de serviço ou quantidade diferente: colete os detalhes e use [[HUMANO|o que ele pediu]].
+
+${pix}
+A versão sem marca d'água só é entregue depois que o pagamento for conferido. Você NUNCA confirma pagamento. Se o cliente disser que pagou ou mandar comprovante, diga que vai conferir e termine com [[PAGAMENTO|serviço e valor]].
+
+Ambientes mobiliados são imagens ilustrativas: diga isso se o assunto for publicar o material, e não prometa alterar paredes, janelas ou tamanho do imóvel.
+Não invente portfólio, clientes anteriores nem prazos. Se perguntarem se é um robô ou IA atendendo, diga a verdade. Se a mensagem for só uma saudação automática de empresa, responda uma vez, curto.
+Se o cliente disser que não quer ou não tem interesse, agradeça em uma frase e termine com [[ENCERRAR]].`;
+}
+
+module.exports = { ABERTURA, RECUSA, DESPEDIDA, RETOMADA, LEMBRETE, TABELA, montarPromptProspeccao };
