@@ -63,6 +63,11 @@ class Jogos {
     this.seq = 0;
     // ativação (uma vez só): Cidade Dorme e Adivinha o Lugar passam a vir ligados, mesmo se antes estavam desligados.
     // Depois disso, /desligarjogo e /ligarjogo voltam a valer e a escolha fica salva.
+    // zera (uma vez só) os jogos que estavam rolando, pra começar do zero (ex.: grupo antigo suspenso, partida travada)
+    if (store.data.jogosZerados !== 'v2') {
+      store.data.jogosZerados = 'v2';
+      store.data.jogos = {};
+    }
     if (!store.data.jogosAtivados) {
       store.data.jogosAtivados = true;
       store.data.jogosLigados = { ...(store.data.jogosLigados || {}), cidade: true, lugares: true };

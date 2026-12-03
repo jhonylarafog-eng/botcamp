@@ -449,3 +449,16 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   assert.match(h.txt(h.diz(id(1), '/ajuda')), /\/cidadedorme/);
 }
 console.log('\n✅ jogos: ok');
+
+// ---------- zerar jogos travados (uma vez só) ----------
+{
+  const store = new Store(null);
+  store.data.jogos = { 'velho@g.us': { tipo: 'cidade', estado: 'noite' } };
+  const bot = new Bot(store, { rng: () => 0.5 });
+  assert.deepStrictEqual(bot.jogos.todos(), {}, 'jogo travado de antes foi zerado');
+  bot.handle({ chatId: CHAT, senderId: ADMIN, senderName: 'x', text: '/quiz 3', isAdmin: true });
+  assert.ok(bot.jogos.get(CHAT), 'um jogo novo abre normalmente');
+  const bot2 = new Bot(store, { rng: () => 0.5 });
+  assert.ok(bot2.jogos.get(CHAT), 'reiniciar de novo não apaga o jogo novo');
+}
+console.log('✅ zerar jogos: ok');

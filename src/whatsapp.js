@@ -679,8 +679,27 @@ async function listarVersoes() {
   return lista;
 }
 
+// Limpeza única das sessões de criptografia com as pessoas ("Bad MAC" em enxurrada: o bot e o aparelho da pessoa ficam
+// com sessões diferentes e as mensagens não abrem). Apaga só os arquivos session-* (conversas 1 a 1); o login do bot, as
+// chaves de grupo e os dados do bot ficam. As sessões são refeitas sozinhas na próxima mensagem de cada pessoa.
+function limparSessoesUmaVez(authDir) {
+  const marca = path.join(DATA_DIR, '.sessoes_limpas_1');
+  try {
+    if (fs.existsSync(marca) || !fs.existsSync(authDir)) return;
+    let n = 0;
+    for (const f of fs.readdirSync(authDir)) {
+      if (/^session-/.test(f)) { fs.unlinkSync(path.join(authDir, f)); n++; }
+    }
+    fs.writeFileSync(marca, new Date().toISOString());
+    console.log(`[sessoes] limpeza única: ${n} sessão(ões) antiga(s) apagada(s)`);
+  } catch (e) {
+    console.error('Não consegui limpar as sessões:', e.message);
+  }
+}
+
 async function conectar() {
   const authDir = path.join(DATA_DIR, 'auth');
+  limparSessoesUmaVez(authDir);
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
   const versoes = await listarVersoes();
   const version = versoes[versaoIdx % versoes.length];
