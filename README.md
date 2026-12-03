@@ -151,6 +151,8 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/meudesempenho [@fulano]`: vitórias, derrotas e aproveitamento **de hoje** (fuso de São Paulo).
 - `/historico`: os 10 últimos campeonatos encerrados do grupo (data, competição, modo e campeões marcados).
 
+- `/confronto @fulano` (ou responda a mensagem da pessoa): seu histórico de partidas **contra** ela: quantas partidas, vitórias de cada um, seu aproveitamento, as 5 últimas e, se houver, quantas jogaram juntos.
+
 ## História de amor (brincadeira)
 
 - `/historiadeamor @fulano` (ou responda a mensagem da pessoa; também vale `/historia`): o bot conta a história de amor de quem mandou com a pessoa marcada e por que ela acabou (a culpa é sempre de quem foi marcado). Se marcar duas pessoas, o casal é formado pelas duas. Cada abertura e cada final só se repetem depois de passar por todos os outros, então sai sempre um diferente. Os textos ficam em `src/historias.js`.

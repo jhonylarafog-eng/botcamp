@@ -225,3 +225,33 @@ console.log('✅ historiadeamor: ok');
   assert.match(vazio.txt(vazio.diz(MEMBRO, '/historico')), /Nenhum campeonato terminou/);
 }
 console.log('✅ perfil/desempenho/historico: ok');
+
+// ---------- /confronto @fulano ----------
+{
+  const h = novo();
+  const [a, b, c] = [id(51), id(52), id(53)];
+  const j = (n, tA, tB, venceuA) => ({ id: n, chatId: CHAT, estado: 'finalizada', vencedor: venceuA ? 'A' : 'B', finalizadaEm: Date.now(),
+    timeA: { clube: 'A', jogadores: tA }, timeB: { clube: 'B', jogadores: tB }, stats: {} });
+  h.store.data.partidas = {
+    1: j(1, [a], [b], true),        // a venceu b
+    2: j(2, [a], [b], false),       // b venceu a
+    3: j(3, [b, c], [a], true),     // b venceu a de novo (b+c contra a)
+    4: j(4, [a, b], [c], true),     // a e b jogaram juntos e ganharam
+    5: j(5, [a], [c], true),        // não envolve b
+  };
+  assert.match(h.txt(h.diz(a, '/confronto')), /Marque a pessoa/);
+  assert.match(h.txt(h.diz(a, '/confronto @eu', { mentions: [a] })), /outra pessoa/);
+  const rs = h.diz(a, '/confronto @b', { mentions: [b] });
+  const t = h.txt(rs);
+  assert.match(t, /Partidas: 3/);
+  assert.match(t, new RegExp('Vitórias de @' + a.split('@')[0] + ': 1'));
+  assert.match(t, new RegExp('Vitórias de @' + b.split('@')[0] + ': 2'));
+  assert.match(t, /33%/);
+  assert.match(t, /Já jogaram juntos: 1 partida\(s\), 1 vitória\(s\)/);
+  assert.deepStrictEqual(rs[0].mentions.sort(), [a, b].sort());
+  // visto do outro lado, os números se invertem; respondendo a mensagem também vale
+  assert.match(h.txt(h.diz(b, '/confronto', { quoted: { senderId: a } })), /Partidas: 3/);
+  // quem nunca se enfrentou
+  assert.match(h.txt(h.diz(b, '/confronto @c', { mentions: [id(99)] })), /Ainda não se enfrentaram/);
+}
+console.log('✅ confronto: ok');

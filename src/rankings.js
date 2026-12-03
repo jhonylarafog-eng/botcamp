@@ -228,6 +228,47 @@ function historico(store, chatId, mencoes, nomeCamp = () => 'Campeonato', limite
   return `📜 *Histórico de campeonatos*\n\n${linhas.join('\n')}${resto}`;
 }
 
+// confronto direto entre duas pessoas: partidas em times opostos (e, à parte, as que jogaram do mesmo lado)
+const mesma = (a, b) => { const x = new Set(variantes(usuario(a))); return variantes(usuario(b)).some((v) => x.has(v)); };
+
+function confronto(store, chatId, euId, outroId, mencoes) {
+  const eu = marca(euId, mencoes);
+  const outro = marca(outroId, mencoes);
+  const lado = (p, id) => (p.timeA.jogadores.some((j) => mesma(j, id)) ? 'A' : p.timeB.jogadores.some((j) => mesma(j, id)) ? 'B' : null);
+  const partidas = Object.values(store.data.partidas)
+    .filter((p) => p.chatId === chatId && p.estado === 'finalizada')
+    .sort((a, b) => a.id - b.id);
+  const contra = [];
+  let juntos = 0;
+  let juntosV = 0;
+  for (const p of partidas) {
+    const a = lado(p, euId);
+    const b = lado(p, outroId);
+    if (!a || !b) continue;
+    const ganhador = p.vencedor === p.timeA.clube ? 'A' : 'B';
+    if (a === b) { juntos++; if (ganhador === a) juntosV++; continue; }
+    contra.push({ p, euVenceu: ganhador === a, meuClube: a === 'A' ? p.timeA.clube : p.timeB.clube, clubeDele: b === 'A' ? p.timeA.clube : p.timeB.clube });
+  }
+  const cab = `⚔️ *Confronto direto*\n${eu} 🆚 ${outro}\n\n`;
+  const extra = juntos ? `\n\n🤝 Já jogaram juntos: ${juntos} partida(s), ${juntosV} vitória(s)` : '';
+  if (!contra.length) return `${cab}Ainda não se enfrentaram em nenhuma partida.${extra}`;
+  const vEu = contra.filter((c) => c.euVenceu).length;
+  const vOutro = contra.length - vEu;
+  const ultimas = contra.slice(-5).reverse().map((c) => {
+    const quando = c.p.finalizadaEm ? `${dataBR(c.p.finalizadaEm).slice(0, 5)} — ` : '';
+    return `• ${quando}${c.meuClube} 🆚 ${c.clubeDele} → venceu ${c.euVenceu ? eu : outro}`;
+  });
+  return (
+    cab +
+    `🎮 Partidas: ${contra.length}\n` +
+    `✅ Vitórias de ${eu}: ${vEu}\n` +
+    `✅ Vitórias de ${outro}: ${vOutro}\n` +
+    `📊 Seu aproveitamento: ${pct(vEu, vOutro)}\n\n` +
+    `*Últimas ${Math.min(5, contra.length)}:*\n${ultimas.join('\n')}` +
+    extra
+  );
+}
+
 module.exports = {
-  calcular, rankingElo, trofeus, artilharia, assistencias, derrotas, combos, perfil, desempenho, historico, nomeDe,
+  calcular, rankingElo, trofeus, artilharia, assistencias, derrotas, combos, perfil, desempenho, historico, confronto, nomeDe,
 };

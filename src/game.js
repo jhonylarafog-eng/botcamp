@@ -63,6 +63,7 @@ Quem ganhou pode falar *ganhei* ou /vitoria: o bot pergunta aos admins se está 
 *Rankings*
 /ranking /trofeus /artilharia
 /derrotas /duplas /trios /meuperfil /meudesempenho /historico
+/confronto @fulano — seu histórico de partidas contra a pessoa (jogos, vitórias e derrotas)
 
 *Contagem de gols e assistências*
 Mande o *print* do fim da partida e escreva: _fiz 2 gols, dei 1 assistência_
@@ -342,6 +343,12 @@ class Bot {
       case 'meudesempenho': {
         const quem = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || msg.senderId;
         return this.dizRank(ctx, (m) => rank.desempenho(this.store, msg.chatId, quem, m));
+      }
+      case 'confronto': { // histórico de partidas entre quem mandou e a pessoa marcada
+        const outro = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+        if (!outro) return say('Marque a pessoa: /confronto @fulano (ou responda a mensagem dela).');
+        if (tag(outro) === tag(msg.senderId)) return say('Marque outra pessoa pra ver o confronto de vocês dois.');
+        return this.dizRank(ctx, (m) => rank.confronto(this.store, msg.chatId, msg.senderId, outro, m));
       }
       case 'historico': return this.dizRank(ctx, (m) => rank.historico(this.store, msg.chatId, m, (c) => this.tituloCamp(c)));
       // contagem de gols e assistências (com print)
