@@ -154,7 +154,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 
 - `/reserva`: entra na fila de reservas do campeonato. Só vale quando as vagas já encheram (se ainda tem vaga, o bot manda a pessoa entrar de verdade). `/sairreserva` sai da fila e `/reservas` mostra a fila.
 - Quando um admin tira alguém de um time (`/removertime`), **o primeiro reserva entra automaticamente no lugar**, no mesmo time, e também nas partidas que ainda não terminaram. No camp aberto, quem sobrar no sorteio vira reserva e, se alguém sair antes de fechar, o reserva entra. Sem reserva, o time fica com menos gente.
-- `/removertime` agora também funciona com o campeonato em andamento.
+- `/removertime` agora também funciona com o campeonato em andamento. Um admin que quer sair do próprio time manda `/removertime eu`.
 
 ## Perfil, desempenho e histórico
 

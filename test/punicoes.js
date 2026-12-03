@@ -357,3 +357,22 @@ console.log('✅ reservas: ok');
   assert.ok(dz(ADMl, '/votacao').some((r) => r.enquete), 'sem camp, a votação abre');
 }
 console.log('✅ listatimes em andamento / votacao bloqueada: ok');
+
+// ---------- /removertime eu (admin sai do próprio time) ----------
+{
+  const ADMe = 'admine@s.whatsapp.net';
+  const h = novo(13);
+  const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMe, mentions: [], ...extra });
+  const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+  dz(ADMe, '/iniciarcampx2'); dz(ADMe, '7'); dz(ADMe, '5');
+  const camp = () => h.store.data.campeonatos[h.store.data.ativos[CHAT]];
+  const nomes = camp().clubes.map((c) => c.nome);
+  dz(ADMe, nomes[0]); dz(id(120), nomes[0]); dz(id(121), nomes[1]);
+  assert.ok(camp().clubes[0].jogadores.includes(ADMe));
+  assert.match(tx(dz(id(120), '/removertime eu')), /Só admin/, 'não-admin continua sem poder');
+  const rs = dz(ADMe, '/removertime eu');
+  assert.match(tx(rs), /saiu do/);
+  assert.ok(!camp().clubes[0].jogadores.includes(ADMe) && camp().clubes[0].jogadores.includes(id(120)));
+  assert.match(tx(dz(ADMe, '/removertime eu')), /não está em nenhum time/);
+}
+console.log('✅ removertime eu: ok');

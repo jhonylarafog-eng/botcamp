@@ -21,7 +21,7 @@ const AJUDA = `⚽ *Bot de Campeonato*
 (admin) coloque *aleatorio* no final (ex.: /iniciarcampx3 aleatorio) — todo mundo escolhe um time e, quando encher, o bot embaralha todo mundo e sorteia os confrontos
 Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar. Entrou, não sai mais
 /listacamp ou /listatimes — times livres e preenchidos (marca quem está em cada time). Depois que o camp fecha, mostra os jogos da rodada: quem joga, a sala e quem já venceu
-(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime); o primeiro reserva entra no lugar
+(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time; o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
@@ -298,7 +298,7 @@ class Bot {
       }
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
-      case 'removertime': return this.removerTime(ctx, camp);
+      case 'removertime': return this.removerTime(ctx, camp, args);
       case 'reserva': return this.entrarReserva(ctx, camp);
       case 'sairreserva': return this.sairReserva(ctx, camp);
       case 'reservas': return this.listaReservas(ctx, camp);
@@ -825,18 +825,20 @@ class Bot {
   }
 
   // /removertime — só admin; respondendo a mensagem da pessoa ou marcando ela
-  removerTime(ctx, camp) {
+  removerTime(ctx, camp, args = '') {
     const { say, msg } = ctx;
     if (!camp || !['inscricoes', 'andamento'].includes(camp.status)) return say('Não tem campeonato rolando agora.');
     if (!msg.isAdmin) return say('Só admin remove alguém do time.');
-    const alvo = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
-    if (!alvo) return say('Responda a mensagem da pessoa com /removertime, ou marque ela: /removertime @fulano');
+    // /removertime eu — o próprio admin sai do time
+    const eu = norma(args) === 'eu';
+    const alvo = eu ? msg.senderId : (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+    if (!alvo) return say('Responda a mensagem da pessoa com /removertime, ou marque ela: /removertime @fulano (ou /removertime eu pra você sair)');
     const mesmo = (a, b) => a === b || a.split('@')[0].split(':')[0] === b.split('@')[0].split(':')[0];
     // era reserva: só sai da fila
     const r = (camp.reservas || []).findIndex((j) => mesmo(j, alvo));
     if (r >= 0) {
       const [saiu] = camp.reservas.splice(r, 1);
-      return say(`🗑️ ${tag(saiu)} saiu da lista de reservas (admin).`, [saiu]);
+      return say(`🗑️ ${tag(saiu)} saiu da lista de reservas${eu ? '' : ' (admin)'}.`, [saiu]);
     }
     if (camp.aberto && camp.status === 'inscricoes') {
       const i = camp.inscritos.findIndex((j) => mesmo(j, alvo));
@@ -844,7 +846,7 @@ class Bot {
       const [saiu] = camp.inscritos.splice(i, 1);
       const novo = (camp.reservas || []).shift();
       if (novo) camp.inscritos.push(novo);
-      say(`🗑️ ${tag(saiu)} foi removido do camp por um admin.${novo ? `\n🪑➡️ O reserva ${tag(novo)} entrou no lugar!` : ''} *${camp.inscritos.length}/${this.vagasAberto(camp)}*`, [saiu, ...(novo ? [novo] : [])]);
+      say(`🗑️ ${tag(saiu)} ${eu ? 'saiu do camp.' : 'foi removido do camp por um admin.'}${novo ? `\n🪑➡️ O reserva ${tag(novo)} entrou no lugar!` : ''} *${camp.inscritos.length}/${this.vagasAberto(camp)}*`, [saiu, ...(novo ? [novo] : [])]);
       if (novo && camp.inscritos.length >= this.vagasAberto(camp)) this.comecarAberto(ctx, camp);
       return;
     }
@@ -857,7 +859,7 @@ class Bot {
           if (p.estado === 'finalizada') continue;
           for (const lado of [p.timeA, p.timeB]) if (lado.clube === c.nome) lado.jogadores = [...c.jogadores];
         }
-        return this.repor(ctx, camp, c, saiu, `🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.`);
+        return this.repor(ctx, camp, c, saiu, eu ? `👋 ${tag(saiu)} saiu do *${c.nome}*.` : `🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.`);
       }
     }
     say(`${tag(alvo)} não está em nenhum time.`, [alvo]);
