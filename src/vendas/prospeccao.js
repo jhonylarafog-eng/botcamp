@@ -1,12 +1,14 @@
 // Modo PROSPECÇÃO (VENDAS_MODO=prospeccao).
 // O dono manda a primeira mensagem pelo celular (com "teste sem custo" ou "amostra sem custo").
-// A partir da resposta o atendente conversa, pede o material, avisa o dono e espera o teste.
-// Quando o dono envia a foto/vídeo do teste, o atendente retoma e negocia. Outras conversas são ignoradas.
+// A partir da resposta o atendente conversa, explica o teste, pede o material, avisa o dono e espera.
+// O dono envia o teste em visualização única; dali em diante o atendente só fala quando a pessoa responder.
+// Outras conversas são ignoradas.
 
 const ABERTURA = /(teste|amostra)( curt[ao])? sem custo/i;
 const RECUSA = /(sem interesse|n[aã]o tenho interesse|para de (me )?(mandar|enviar|chamar)|n[aã]o me (chame|mande|envie)|me (tira|remove)\b)/i;
 const DESPEDIDA = 'Tudo bem, não vou mais te chamar. Obrigado pela atenção!';
-const RETOMADA = 'Conseguiu ver o teste? 🙂 Me conta o que achou.';
+// frase do dono que também vale como "teste enviado" (caso o aviso da visualização única não chegue)
+const ENTREGA = /(fiz (o v[ií]deo|o teste|a foto)|(v[ií]deo|teste|foto) (j[aá] )?(t[aá] |est[aá] |ficou )?pront[oa])/i;
 const LEMBRETE = 'Oi! Passando só pra saber se ainda tem interesse. Se não for o momento, sem problema.';
 
 // [serviço, oferta inicial, mínimo]
@@ -21,7 +23,7 @@ function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase }) {
     ? `Quando o cliente fechar o serviço e o valor, avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}, mande a chave sozinha num parágrafo (${pixChave}) e peça o comprovante.`
     : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
   const situacao = fase === 'negociando'
-    ? 'O teste com marca d\'água JÁ FOI ENVIADO. Agora ouça a opinião, anote ajustes e feche o valor.'
+    ? 'O teste com marca d\'água JÁ FOI ENVIADO em visualização única. Agora ouça a opinião, veja se a pessoa tem interesse em fechar ou dar continuidade, anote ajustes e feche o valor. Se ela disser que não conseguiu abrir ou quiser ver de novo, diga que vai reenviar e termine com [[TESTE|quer ver o teste de novo]].'
     : fase === 'aguardando_teste'
       ? 'O teste está sendo preparado.'
       : 'O teste ainda NÃO foi feito. Entenda o interesse e consiga a foto ou o material.';
@@ -31,7 +33,9 @@ Situação: ${situacao}
 
 Como falar: português do Brasil, jeito natural de WhatsApp, mensagens curtas, uma pergunta por vez, sem listas nem markdown. Não dê ideias de roteiro, só pergunte.
 
-Teste sem custo: é UMA imagem ou UM vídeo bem curto, com marca d'água. Quando o cliente quiser o teste E já tiver mandado a foto ou o material, confirme que vai preparar, sem prometer horário, e termine com [[TESTE|resumo do pedido]]. Sem o material, peça primeiro.
+Teste sem custo: é UMA imagem ou UM vídeo bem curto, com marca d'água.
+Assim que a pessoa mostrar interesse, e antes de pedir o material, explique uma única vez como funciona, com estas palavras ou bem perto disso: "A gente pode fazer um vídeo teste (ou uma foto). Funciona assim: eu te mando em visualização única, com marca d'água. Se você gostar, é só fazer o pagamento no Pix que eu te mando a versão normal, sem marca, em boa qualidade pra você baixar e usar como preferir."
+Quando o cliente quiser o teste E já tiver mandado a foto ou o material, confirme que vai preparar, sem prometer horário, e termine com [[TESTE|resumo do pedido]]. Sem o material, peça primeiro.
 
 Ramo do cliente: reconheça pela primeira mensagem, pelo nome e pelas respostas. Se não der pra saber, pergunte com naturalidade o que ele faz e o que quer divulgar. Sempre entenda o pedido antes de falar de preço.
 
@@ -52,4 +56,4 @@ Não invente portfólio, clientes anteriores nem prazos. Se perguntarem se é um
 Se o cliente disser que não quer ou não tem interesse, agradeça em uma frase e termine com [[ENCERRAR]].`;
 }
 
-module.exports = { ABERTURA, RECUSA, DESPEDIDA, RETOMADA, LEMBRETE, TABELA, montarPromptProspeccao };
+module.exports = { ABERTURA, RECUSA, DESPEDIDA, ENTREGA, LEMBRETE, TABELA, montarPromptProspeccao };

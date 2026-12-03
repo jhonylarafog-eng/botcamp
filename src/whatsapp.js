@@ -554,7 +554,13 @@ async function apagarDeMutado(sock, chatId, m) {
 }
 
 async function processar(sock, m) {
-  if (!m.message) return;
+  if (!m.message) {
+    // foto/vídeo em visualização única mandado pelo celular do dono chega ao bot sem conteúdo, só com o aviso
+    if (vendas.ativo && m.key?.fromMe && m.key.isViewOnce && vendas.ehPrivado(m.key.remoteJid)) {
+      vendas.receber(sock, m).catch((e) => console.error('[vendas] erro:', e.message));
+    }
+    return;
+  }
   if (m.key.fromMe && enviados.has(m.key.id)) return;
   const chatId = m.key.remoteJid;
   // conversa privada de quem está jogando (Cidade Dorme / Adivinha o Lugar): comandos do jogo vão pro jogo

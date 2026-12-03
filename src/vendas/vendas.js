@@ -152,7 +152,6 @@ function criarVendas(opcoes = {}) {
   const ignorar = new Set((env.VENDAS_IGNORAR || '').split(/[,\s]+/).map(soDigitos).filter(Boolean));
 
   const prospec = String(env.VENDAS_MODO || '').toLowerCase() === 'prospeccao';
-  const retomarMs = Number(env.VENDAS_ESPERA_TESTE_MIN ?? 3) * 60_000;
   const pixAvisoMs = Number(env.VENDAS_PIX_AVISO_HORAS || 2) * 3_600_000;
   const arquivo = path.join(dataDir, 'vendas.json');
   let estado = { chats: {}, dia: '', totalDia: 0 };
@@ -410,35 +409,28 @@ function criarVendas(opcoes = {}) {
     if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') { chat.pausado = false; chat.motivo = ''; salvar(); return; }
     const midia = c.tipo === 'imagem' || c.tipo === 'video';
     const livre = !chat.pausado || chat.motivo === 'dono assumiu';
-    if (midia && livre && chat.respondeu && chat.fase !== 'negociando') {
-      // teste enviado: espera uns minutos (podem vir mais arquivos) e retoma
-      chat.pausado = false; chat.motivo = ''; chat.fase = 'aguardando_teste';
-      chat.retomarEm = agora().getTime() + retomarMs;
-      anotar(chat, 'assistant', '[teste com marca d\'água enviado]');
+    const entregou = midia || (chat.fase === 'aguardando_teste' && c.tipo === 'texto' && P.ENTREGA.test(c.texto));
+    const t = agora().getTime();
+    if (entregou && livre && chat.respondeu && chat.fase !== 'negociando') {
+      // teste enviado: nada automático; o atendente volta a falar só quando a pessoa responder
+      Object.assign(chat, { pausado: false, motivo: '', fase: 'negociando', testeEm: t, respondeuTeste: false });
+      anotar(chat, 'assistant', '[teste com marca d\'água enviado em visualização única]');
+      if (!midia) anotar(chat, 'assistant', c.texto);
     } else {
       anotar(chat, 'assistant', midia ? '[arquivo enviado]' : c.texto || '[mensagem enviada]');
-      // texto do dono enquanto prepara o teste não desliga o atendente
-      if (!midia && chat.fase !== 'aguardando_teste' && !chat.pausado) { chat.pausado = true; chat.motivo = 'dono assumiu'; }
+      // texto do dono enquanto prepara ou entrega o teste não desliga o atendente
+      const entregando = chat.testeEm && (!chat.respondeuTeste || t - chat.testeEm < 5 * 60_000);
+      if (!midia && !entregando && chat.fase !== 'aguardando_teste' && !chat.pausado) { chat.pausado = true; chat.motivo = 'dono assumiu'; }
     }
     salvar();
   }
 
-  // Retoma depois do teste e avisa sobre Pix sem resposta. Chamado a cada 30 s (e nos testes).
+  // Avisa o dono sobre Pix sem resposta (não manda nada pro cliente). Chamado a cada 30 s (e nos testes).
   async function verificarProspeccao() {
-    const sock = opcoes.obterSock && opcoes.obterSock();
-    if (!ativo || !prospec || !sock) return;
+    if (!ativo || !prospec) return;
     const t = agora().getTime();
     for (const [jid, chat] of Object.entries(estado.chats)) {
       if (!chat.prospec || chat.pausado) continue;
-      if (chat.retomarEm && t >= chat.retomarEm && !(await bloqueado(jid))) { // jogador: nunca retoma
-        await naFila(jid, async () => {
-          if (!chat.retomarEm || chat.pausado) return;
-          await enviar(sock, jid, P.RETOMADA);
-          chat.retomarEm = 0; chat.fase = 'negociando'; chat.ultimaRespostaBot = agora().getTime();
-          anotar(chat, 'assistant', P.RETOMADA);
-          salvar();
-        });
-      }
       if (chat.pixEm && t - chat.pixEm >= pixAvisoMs) {
         chat.pixEm = 0; salvar();
         await avisarDono(`🔎 Pix enviado e sem resposta\n${contato(jid, chat.nome)}\n\nConfira no banco se caiu. A conversa continua aberta.`);
@@ -475,10 +467,11 @@ function criarVendas(opcoes = {}) {
   }
 
   async function receber(sock, m) {
-    if (!ativo || !m.message) return;
+    const unica = prospec && m.key.fromMe && m.key.isViewOnce; // visualização única do dono chega sem conteúdo
+    if (!ativo || (!m.message && !unica)) return;
     const jid = prospec ? conversaDe(m.key) : m.key.remoteJid;
     if (!m.key.fromMe && await bloqueado(jid, m.key)) return; // joga ou já jogou: o atendente "não existe".
-    const c = classificar(m.message);
+    const c = (m.message && classificar(m.message)) || (unica ? { tipo: 'video', texto: '' } : null);
     if (!c) return;
 
     // mensagem do próprio dono (digitada no celular do chip)
@@ -513,12 +506,12 @@ function criarVendas(opcoes = {}) {
     if (prospec) {
       chat.respondeu = true; chat.pixEm = 0;
       if (c.tipo === 'texto' && P.RECUSA.test(c.texto)) {
-        chat.fase = 'encerrado'; chat.retomarEm = 0; salvar();
+        chat.fase = 'encerrado'; salvar();
         clearTimeout(timers.get(jid)); pendentes.delete(jid);
         return naFila(jid, () => enviar(sock, jid, P.DESPEDIDA));
       }
-      if (chat.retomarEm) { chat.retomarEm = 0; chat.fase = 'negociando'; } // respondeu antes da retomada
-      else if (chat.fase === 'aguardando_teste' && !chat.pausado) {
+      if (chat.testeEm) chat.respondeuTeste = true;
+      if (chat.fase === 'aguardando_teste' && !chat.pausado) {
         anotar(chat, 'user', c.texto || `[cliente enviou ${c.tipo}]`); salvar();
         return avisarDono(`📎 Mais uma mensagem enquanto você prepara o teste\n${contato(jid, chat.nome)}\n${c.texto || c.tipo}`, 'extra-' + jid);
       }
@@ -635,7 +628,7 @@ function criarVendas(opcoes = {}) {
       if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }
       if (a.tipo === 'TESTE') {
         chat.fase = 'aguardando_teste'; salvar();
-        await avisarDono(`🎬 Pediram o TESTE\n${contato(jid, chat.nome)}\n\n${a.motivo || '(sem resumo)'}\n\nEnvie a foto ou o vídeo com marca d'água na própria conversa. Eu retomo alguns minutos depois.`);
+        await avisarDono(`🎬 Pediram o TESTE\n${contato(jid, chat.nome)}\n\n${a.motivo || '(sem resumo)'}\n\nEnvie a foto ou o vídeo com marca d'água em visualização única na própria conversa, com a sua frase. Depois eu respondo quando a pessoa falar.`);
         continue;
       }
       chat.pausado = true;
@@ -657,7 +650,7 @@ function criarVendas(opcoes = {}) {
 
   function elegivelLembrete(jid, chat) {
     if (!ehPrivado(jid) || chat.pausado || chat.parar) return false;
-    if (prospec ? !chat.prospec || !chat.respondeu || (chat.lembretes || 0) >= 1 || !['conversa', 'negociando'].includes(chat.fase) || chat.retomarEm || chat.pixEm || agora().getTime() - (chat.ultimaRespostaBot || 0) < 24 * 3_600_000 : chat.prospec) return false;
+    if (prospec ? !chat.prospec || !chat.respondeu || (chat.lembretes || 0) >= 1 || chat.fase !== 'conversa' || chat.testeEm || chat.pixEm || agora().getTime() - (chat.ultimaRespostaBot || 0) < 24 * 3_600_000 : chat.prospec) return false;
     if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
     if (pendentes.has(jid) || timers.has(jid)) return false;
     const h = chat.historico || [];

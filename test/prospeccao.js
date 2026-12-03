@@ -23,7 +23,8 @@ function montar(respostas) {
   const dono = async (t, j) => { await msg(true, { conversation: t }, j); await esperar(); };
   const cliente = async (t, j, e) => { await msg(false, { conversation: t }, j, e); await esperar(); };
   const midia = async () => { await msg(true, { imageMessage: {} }); await esperar(); };
-  return { v, rel, enviadas, avisos, dono, cliente, midia };
+  const unica = async () => { await v.receber(sock, { key: { remoteJid: '5545999990000@s.whatsapp.net', fromMe: true, id: 'm' + ++n, isViewOnce: true } }); await esperar(); };
+  return { v, rel, enviadas, avisos, dono, cliente, midia, unica };
 }
 const OI = 'Oi! Posso fazer um teste sem custo?';
 
@@ -35,13 +36,19 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   await a.dono(OI); assert.strictEqual(a.enviadas.length, 0);
   await a.cliente('quero'); await a.cliente('segue a foto');
   assert.strictEqual(a.avisos.length, 1); assert.strictEqual(a.enviadas.length, 2);
-  await a.dono('já já te mando'); await a.midia();
-  await a.v.verificarProspeccao(); assert.strictEqual(a.enviadas.length, 2); // ainda esperando
-  a.rel.t += 4 * 60_000; await a.v.verificarProspeccao();
-  assert.ok(a.enviadas[2].startsWith('Conseguiu ver'));
-  await a.cliente('gostei, quanto é?'); assert.ok(a.enviadas.includes('chave-pix'));
+  await a.dono('já já te mando'); await a.unica(); await a.dono('opa, fiz o vídeo, dá uma olhadinha');
+  a.rel.t += 30 * 3_600_000; await a.v.verificarProspeccao(); await a.v.verificarLembretes();
+  assert.strictEqual(a.enviadas.length, 2); // depois do teste: nada automático
+  await a.cliente('gostei, quanto é?'); assert.ok(a.enviadas.includes('chave-pix')); // responde quando a pessoa fala
   a.rel.t += 3 * 3_600_000; await a.v.verificarProspeccao();
   assert.ok(a.avisos[a.avisos.length - 1].includes('sem resposta'));
+  await a.dono('deixa que eu falo'); const antes = a.enviadas.length; await a.cliente('ok');
+  assert.strictEqual(a.enviadas.length, antes); // depois da resposta, texto do dono assume a conversa
+
+  // sem o aviso da visualização única, a frase do dono também libera o atendente
+  a = montar(['Vou preparar [[TESTE|x]]', 'Que bom!']);
+  await a.dono(OI); await a.cliente('segue a foto'); await a.dono('opa, o vídeo tá pronto'); await a.cliente('amei');
+  assert.strictEqual(a.enviadas[a.enviadas.length - 1], 'Que bom!');
 
   a = montar([]);
   await a.dono(OI); await a.cliente('sem interesse'); await a.cliente('oi');
@@ -53,11 +60,9 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
 
   a = montar(['Manda a foto']);
   await a.dono(OI); await a.cliente('quero'); await a.midia();
-  jogo.on = true; a.rel.t += 4 * 60_000; await a.v.verificarProspeccao();
-  await a.cliente('meu palpite'); a.rel.t += 30 * 3_600_000; await a.v.verificarLembretes();
-  assert.strictEqual(a.enviadas.length, 1); // jogando: nada automático
-  jogo.on = false; await a.v.verificarProspeccao();
-  assert.strictEqual(a.enviadas.length, 2); // retoma depois do jogo
+  jogo.on = true; await a.cliente('meu palpite'); a.rel.t += 30 * 3_600_000; await a.v.verificarLembretes();
+  assert.strictEqual(a.enviadas.length, 1); // jogador: nada
+  jogo.on = false;
 
   // quem já jogou: nem a abertura registra, só avisa o dono
   jogo.on = true; a = montar([]);
