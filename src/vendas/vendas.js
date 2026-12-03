@@ -429,7 +429,7 @@ function criarVendas(opcoes = {}) {
     const t = agora().getTime();
     for (const [jid, chat] of Object.entries(estado.chats)) {
       if (!chat.prospec || chat.pausado) continue;
-      if (chat.retomarEm && t >= chat.retomarEm) {
+      if (chat.retomarEm && t >= chat.retomarEm && !(await bloqueado(jid))) { // jogando: a retomada espera
         await naFila(jid, async () => {
           if (!chat.retomarEm || chat.pausado) return;
           await enviar(sock, jid, P.RETOMADA);

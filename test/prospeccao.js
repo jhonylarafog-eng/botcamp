@@ -6,6 +6,7 @@ const path = require('path');
 const { criarVendas } = require('../src/vendas/vendas');
 
 const esperar = () => new Promise((r) => setTimeout(r, 40));
+const jogo = { on: false };
 function montar(respostas) {
   const rel = { t: new Date('2026-12-03T13:00:00Z').getTime() };
   const enviadas = []; const avisos = [];
@@ -15,7 +16,7 @@ function montar(respostas) {
   };
   const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
   const v = criarVendas({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'p-')), fetch, dormir: async () => {}, log: { error() {}, log() {} },
-    agora: () => new Date(rel.t), obterSock: () => sock, baixar: async () => Buffer.from('x'),
+    agora: () => new Date(rel.t), obterSock: () => sock, bloqueado: async () => jogo.on, baixar: async () => Buffer.from('x'),
     env: { VENDAS_ATIVO: 'sim', VENDAS_MODO: 'prospeccao', ANTHROPIC_API_KEY: 'k', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', PIX_CHAVE: 'chave-pix', VENDAS_ESPERA_MS: '0' } });
   let n = 0;
   const msg = (fromMe, message, jid = '5545999990000@s.whatsapp.net', extra = {}) => v.receber(sock, { key: { remoteJid: jid, fromMe, id: 'm' + ++n, ...extra }, message });
@@ -49,6 +50,14 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   a = montar(['Oi!']);
   await a.dono(OI); await a.cliente('oi', '123@lid', { senderPn: '5545999990000@s.whatsapp.net' });
   assert.strictEqual(a.enviadas.length, 1); // reconhece resposta que chega como LID
+
+  a = montar(['Manda a foto']);
+  await a.dono(OI); await a.cliente('quero'); await a.midia();
+  jogo.on = true; a.rel.t += 4 * 60_000; await a.v.verificarProspeccao();
+  await a.cliente('meu palpite'); a.rel.t += 30 * 3_600_000; await a.v.verificarLembretes();
+  assert.strictEqual(a.enviadas.length, 1); // jogando: nada automático
+  jogo.on = false; await a.v.verificarProspeccao();
+  assert.strictEqual(a.enviadas.length, 2); // retoma depois do jogo
 
   console.log('✅ prospeccao: ok');
   process.exit(0);
