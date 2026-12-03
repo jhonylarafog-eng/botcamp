@@ -145,6 +145,11 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
 
+## Jogos rolando e votação
+
+- `/listatimes` e `/listacamp` agora também funcionam **depois que as inscrições fecham**: mostram os jogos da rodada com quem joga (marcado), o estado de cada um (esperando *cria*, criando a sala, jogando com o código da sala, aguardando confirmação, finalizado), os classificados e as reservas.
+- `/votacao` **não abre enquanto houver campeonato rolando** (em configuração, inscrições ou com jogo sem vitória confirmada). Ela só volta a valer depois que o camp termina ou com `/cancelar`.
+
 ## Reservas
 
 - `/reserva`: entra na fila de reservas do campeonato. Só vale quando as vagas já encheram (se ainda tem vaga, o bot manda a pessoa entrar de verdade). `/sairreserva` sai da fila e `/reservas` mostra a fila.

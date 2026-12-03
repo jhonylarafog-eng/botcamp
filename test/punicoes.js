@@ -324,3 +324,36 @@ console.log('✅ confronto: ok');
   }
 }
 console.log('✅ reservas: ok');
+
+// ---------- /listatimes depois do camp fechar + /votacao bloqueada com camp rolando ----------
+{
+  const ADMl = 'adminl@s.whatsapp.net';
+  const h = novo(9);
+  const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMl, mentions: [], ...extra });
+  const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+  // sem camp: /votacao abre normalmente e /listatimes avisa
+  assert.match(tx(dz(MEMBRO, '/listatimes')), /Não tem campeonato rolando/);
+  dz(ADMl, '/iniciarcampx2'); dz(ADMl, '7'); dz(ADMl, '5');
+  const camp = () => h.store.data.campeonatos[h.store.data.ativos[CHAT]];
+  // em configuração/inscrições: votação bloqueada
+  assert.match(tx(dz(ADMl, '/votacao')), /tem campeonato rolando/);
+  assert.ok(!dz(ADMl, '/votacao').some((r) => r.enquete || r.grupoManual), 'nada de enquete nem de fechar o grupo');
+  const nomes = camp().clubes.map((c) => c.nome);
+  for (let i = 0; i < 8; i++) dz(id(100 + i), nomes[Math.floor(i / 2)]);
+  assert.strictEqual(camp().status, 'andamento');
+  // inscrições fechadas: /listatimes e /listacamp mostram os jogos, com os jogadores marcados
+  for (const c of ['/listatimes', '/listacamp']) {
+    const rs = dz(MEMBRO, c);
+    const t = tx(rs);
+    assert.match(t, /jogos? em aberto/);
+    assert.match(t, /⏳ \*1\)\*/);
+    assert.match(t, /esperando alguém mandar \*cria\*/);
+    assert.ok(rs[0].mentions.length === 8 && rs[0].mentions.includes(id(100)), `${c} marca quem joga`);
+  }
+  // a votação continua bloqueada, agora citando os jogos sem vitória confirmada
+  assert.match(tx(dz(ADMl, '/votacao')), /2 jogo\(s\) sem vitória confirmada/);
+  // com o camp cancelado, a votação volta a abrir
+  dz(ADMl, '/cancelar');
+  assert.ok(dz(ADMl, '/votacao').some((r) => r.enquete), 'sem camp, a votação abre');
+}
+console.log('✅ listatimes em andamento / votacao bloqueada: ok');

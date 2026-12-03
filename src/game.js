@@ -20,7 +20,7 @@ const AJUDA = `⚽ *Bot de Campeonato*
 (admin) /campabertox1 /campabertox2 /campabertox3 — *camp aberto*: ninguém escolhe time, é só digitar *vou jogar*. Quando fechar as vagas o bot sorteia os times, os clubes e os confrontos
 (admin) coloque *aleatorio* no final (ex.: /iniciarcampx3 aleatorio) — todo mundo escolhe um time e, quando encher, o bot embaralha todo mundo e sorteia os confrontos
 Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar. Entrou, não sai mais
-/listacamp — times livres e preenchidos (marca quem está em cada time)
+/listacamp ou /listatimes — times livres e preenchidos (marca quem está em cada time). Depois que o camp fecha, mostra os jogos da rodada: quem joga, a sala e quem já venceu
 (admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime); o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
@@ -32,7 +32,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
-/votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
+/votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir). Não abre com campeonato rolando
 /ban @fulano [motivo] — (admin) tira a pessoa do grupo
 /advertencia @fulano motivo — (admin) advertência por escrito · /advertencias — lista · /removeradvertencia @fulano — tira a última
 
@@ -261,6 +261,11 @@ class Bot {
       }
       case 'votacao': case 'enquete': { // admin: enquete no grupo pra escolher o modo do jogo
         if (!msg.isAdmin) return say('Só admin usa isso.');
+        if (camp) { // com campeonato rolando a votação não abre (ela fecha o grupo e atrapalha quem está jogando)
+          const abertos = camp.status === 'andamento' ? this.partidasDaRodada(camp).filter((p) => p.estado !== 'finalizada').length : 0;
+          return say(`🚫 Não dá pra abrir votação agora: tem campeonato rolando${abertos ? ` e ${abertos} jogo(s) sem vitória confirmada` : ''}. ` +
+            `Só depois que o camp terminar (ou um admin usar /cancelar).`);
+        }
         return ctx.push([
           { chatId: msg.chatId, text: '🗳️ *VOTAÇÃO!* Vamos jogar X2 ou X3? Votem na enquete aqui embaixo 👇', mentions: [], todos: true },
           { chatId: msg.chatId, enquete: { nome: 'Vamos jogar X2 ou X3?', opcoes: ['X2', 'X3'] } },
@@ -362,7 +367,8 @@ class Bot {
       // /lista (sozinho) é ignorado de propósito: outro bot do grupo usa esse comando
       case 'listatimes':
         if (camp && camp.status === 'inscricoes') return camp.novo ? this.listaCamp(ctx, camp) : this.listaTimes(ctx, camp);
-        return say('Não tem inscrições abertas agora. Use /iniciar ou /x3aleatorio (admin).');
+        if (camp && camp.status === 'andamento') return this.jogosEmAndamento(ctx, camp);
+        return say('Não tem campeonato rolando agora. Use /iniciar ou /x3aleatorio (admin).');
       case 'artilheiros': return this.contagem.ranking(ctx);
       case 'resetartilharia': case 'resetarartilharia': case 'zerarartilharia': return this.contagem.resetar(ctx, args);
       case 'remover': { // forma com espaço: /remover 3 gols @fulano
@@ -707,8 +713,32 @@ class Bot {
   }
 
   // /listacamp: times livres e preenchidos, marcando as pessoas
+  // depois que as inscrições fecham: os jogos da rodada com quem joga (marcados), o estado de cada um e as reservas
+  jogosEmAndamento(ctx, camp) {
+    const { say } = ctx;
+    const icone = { aguardando_cria: '⏳', aguardando_sala: '🔧', jogando: '🎮', aguardando_confirmacao: '📝', finalizada: '✅' };
+    const quando = { aguardando_cria: 'esperando alguém mandar *cria*', aguardando_sala: 'criando a sala', jogando: 'jogando', aguardando_confirmacao: 'aguardando confirmação da vitória', finalizada: 'finalizado' };
+    const partidas = this.partidasDaRodada(camp);
+    const mencoes = [];
+    const lado = (t) => { t.jogadores.forEach((j) => mencoes.push(j)); return t.jogadores.map(tag).join(' ') || '_(sem jogadores)_'; };
+    const blocos = partidas.map((p) => {
+      let extra = quando[p.estado] || p.estado;
+      if (p.estado === 'aguardando_sala') extra = `${p.criador} cria a sala`;
+      if (p.estado === 'jogando') extra = `jogando — sala: ${p.codigo}`;
+      if (p.estado === 'aguardando_confirmacao' || p.estado === 'finalizada') extra = `${quando[p.estado]} — ${this.textoPlacar(p)}`;
+      return `${icone[p.estado] || '▫️'} *${p.num})* ${p.timeA.clube} x ${p.timeB.clube}\n    ${lado(p.timeA)}  ×  ${lado(p.timeB)}\n    _${extra}_`;
+    });
+    const rolando = partidas.filter((p) => p.estado !== 'finalizada').length;
+    let txt = `📋 *${camp.nomeRodada}* — ${rolando ? `${rolando} jogo${rolando === 1 ? '' : 's'} em aberto` : 'todos os jogos terminaram'}\n\n${blocos.join('\n\n')}`;
+    if (camp.passaram.length) txt += `\n\n➡️ Já classificados nesta fase: ${camp.passaram.join(', ')}`;
+    const reservas = camp.reservas || [];
+    if (reservas.length) { txt += `\n\n🪑 Reservas: ${reservas.map(tag).join(' ')}`; mencoes.push(...reservas); }
+    say(txt, [...new Set(mencoes)]);
+  }
+
   listaCamp(ctx, camp) {
     const { say } = ctx;
+    if (camp && camp.status === 'andamento') return this.jogosEmAndamento(ctx, camp);
     if (!camp || camp.status !== 'inscricoes') return say('Não tem inscrições abertas agora. Use /iniciarcampx1, /iniciarcampx2 ou /iniciarcampx3.');
     if (camp.aberto) return say(this.textoAberto(camp), [...camp.inscritos, camp.organizador]);
     const cheios = camp.clubes.filter((c) => c.jogadores.length >= camp.tamanho);
