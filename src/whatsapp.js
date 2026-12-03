@@ -251,6 +251,25 @@ async function participanteDe(sock, chatId, id) {
 }
 
 // jid onde mandar a mensagem privada: prefere o número de telefone
+// "Aguardando mensagem...": o aparelho da pessoa guarda uma sessão de criptografia antiga com o bot e não abre o que ele manda.
+// Antes de mandar um privado de jogo, o bot busca uma sessão NOVA com a pessoa (o aparelho sempre consegue abrir a 1ª mensagem
+// de uma sessão nova). Não repete pra mesma pessoa em menos de 20s, pra não trocar de sessão no meio de uma sequência de mensagens.
+const sessaoRenovada = new Map();
+async function sessaoNova(sock, jid) {
+  const agora = Date.now();
+  if (agora - (sessaoRenovada.get(jid) || 0) < 20_000) return;
+  sessaoRenovada.set(jid, agora);
+  if (sessaoRenovada.size > 500) sessaoRenovada.delete(sessaoRenovada.keys().next().value);
+  try {
+    await Promise.race([
+      sock.assertSessions([jid], true),
+      new Promise((_, no) => setTimeout(() => no(new Error('tempo esgotado')), 8000)),
+    ]);
+  } catch (e) {
+    console.error('Não consegui renovar a sessão do privado:', e.message);
+  }
+}
+
 async function jidPrivado(sock, chatId, id) {
   const formas = await participanteDe(sock, chatId, id);
   const tel = formas.find((f) => String(f).endsWith('@s.whatsapp.net'));
@@ -413,6 +432,7 @@ async function enviarLote(sock, respostas) {
         // mensagem no privado de um jogador; se não conseguir, avisa no grupo
         try {
           const alvo = r.destino || await jidPrivado(sock, r.chatId, r.privadoPara);
+          await sessaoNova(sock, alvo);
           lembrarEnviado(await sock.sendMessage(alvo, { text: r.text }));
           console.log('[jogos] privado enviado' + (r.destino ? ' (no chat do jogador)' : ''));
           await new Promise((ok) => setTimeout(ok, 700)); // sem rajada de privados
