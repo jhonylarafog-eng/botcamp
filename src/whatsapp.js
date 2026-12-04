@@ -833,6 +833,10 @@ async function conectar() {
   });
 
   sock.ev.on('messages.upsert', ({ messages, type }) => {
+    // diagnóstico: mostra que chegou mensagem (e se veio sem conteúdo = não conseguiu abrir a criptografia)
+    for (const m of messages) {
+      console.log(`[rx] ${type} ${String(m.key?.remoteJid || '').slice(0, 14)} ${m.key?.fromMe ? 'eu' : 'outro'} ${m.message ? Object.keys(m.message)[0] : m.messageStubType ? 'aviso-' + m.messageStubType : 'SEM-CONTEUDO'}`);
+    }
     if (type !== 'notify') return;
     for (const m of messages) {
       // aviso do próprio grupo: "fulano adicionou você" / "fulano criou o grupo" (descobre quem adicionou o bot)
