@@ -161,7 +161,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Em /listatimes e /status, os clubes **já classificados** na fase aparecem com todos os jogadores marcados.
 
 ### /preencherboot (preencher o time do outro bot)
-- Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo.
+- Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo. O bot **fecha o grupo** antes de começar (só admin fala); um admin libera depois com `/abrir`.
 - O bot não enxerga o camp do outro bot: você informa quantas vagas faltam e o nome do time. Se o outro bot ignorar comandos de outro bot, não vai funcionar.
 
 ### Camp com 3 times e /completar

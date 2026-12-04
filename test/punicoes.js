@@ -455,6 +455,7 @@ console.log('✅ camp com 3 times + /completar: ok');
   const rs = dz(ADMb, '/preencher boot 2 Real Madrid', { membros });
   const ats = rs.filter((r) => /^\/at /.test(r.text || ''));
   assert.equal(ats.length, 2, 'um /at por vaga');
+  assert.ok(rs.findIndex((r) => r.grupoManual === 'fechar') === 0, 'fecha o grupo antes de mandar os /at');
   for (const a of ats) {
     assert.match(a.text, /^\/at @\S+ Real Madrid$/);
     assert.equal(a.mentions.length, 1);

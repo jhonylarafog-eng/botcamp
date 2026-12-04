@@ -24,7 +24,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 (admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time · atalho: /RM (ex.: /RM @fulano · /RM eu); o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
 (admin) /completar — preenche as vagas que faltam (ex.: camp de 3 times com 1 faltando) com pessoas do grupo *sem histórico de partidas e que nunca falaram no grupo*, sorteadas, e já começa
-(admin) /preencherboot N nome do time — o bot escreve /at @fulano nome do time no grupo, pra N pessoas sem histórico, e preenche o time que falta no *outro bot*
+(admin) /preencherboot N nome do time — o bot escreve /at @fulano nome do time no grupo, pra N pessoas sem histórico, fecha o grupo e preenche o time que falta no *outro bot* (libere depois com /abrir)
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
 (admin) /cancelar — cancela o campeonato
@@ -867,7 +867,8 @@ class Bot {
     for (const id of sorteados) this.store.jogador(id); // vira "conhecido": não é sorteado de novo
     this.store.salvar();
     push([
-      { chatId: msg.chatId, text: `🎲 Preenchendo ${n} vaga${n === 1 ? '' : 's'} do *${time}* no outro bot, uma por vez...` },
+      { chatId: msg.chatId, grupoManual: 'fechar', silencioso: true }, // fecha o grupo (só admin fala) enquanto preenche; um admin libera com /abrir
+      { chatId: msg.chatId, text: `🔒 Grupo fechado. 🎲 Preenchendo ${n} vaga${n === 1 ? '' : 's'} do *${time}* no outro bot, uma por vez...` },
       ...sorteados.map((id) => ({ chatId: msg.chatId, text: `/at ${tag(id)} ${time}`, mentions: [id], espera: 2500 })),
     ]);
   }
