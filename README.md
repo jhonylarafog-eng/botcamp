@@ -164,11 +164,9 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo. O bot **fecha o grupo** antes de começar (só admin fala); um admin libera depois com `/abrir`.
 - O bot não enxerga o camp do outro bot: você informa quantas vagas faltam e o nome do time. Se o outro bot ignorar comandos de outro bot, não vai funcionar.
 
-### /adicionar e /voltar
-- **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu time` pra você). Vale nas inscrições e com o camp rolando (os jogos que ainda não acabaram ganham o jogador). Se o time estiver cheio ou a pessoa já estiver em outro time, avisa. No camp aberto ela entra na lista de inscritos.
-- **/adicionar @fulano** sem o nome do time devolve a pessoa pro time de onde ela saiu.
-- **/voltar [nome do time]**: quem saiu de um time (por conta própria ou tirado por um admin) volta pro mesmo time ou escolhe outro, **em qualquer fase** do camp, desde que o time tenha vaga livre. Sem o nome, volta pro time de onde saiu. Se o time estiver cheio, o bot mostra quais têm vaga. No camp aberto volta pra lista de inscritos.
-- `/adicionar @fulano 3 gols 2 assistências` continua somando estatísticas, igual ao `/add`.
+### Voltar pro time depois de sair
+- Quem foi removido do time (por um admin, ou o admin que usou `/removertime eu` / `/RM eu`) volta **digitando o nome do time**: o mesmo ou outro que tenha vaga livre, em qualquer fase do camp (inscrições ou camp rolando). Se o time estiver cheio, o bot avisa e mostra os times com vaga. Quem nunca saiu de um time não entra assim depois que o camp começa.
+- `/adicionar` voltou a ser só o atalho do `/add` (estatísticas).
 
 ### Camp com 3 times e /completar
 - No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).

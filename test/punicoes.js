@@ -470,7 +470,7 @@ console.log('✅ camp com 3 times + /completar: ok');
 }
 console.log('✅ /preencherboot: ok');
 
-// ---------- /adicionar (alguém num time) e /voltar ----------
+// ---------- quem foi removido volta digitando o nome do time ----------
 {
   const ADMa = 'adma@s.whatsapp.net';
   const h = novo(17);
@@ -480,52 +480,36 @@ console.log('✅ /preencherboot: ok');
   const camp = () => h.store.data.campeonatos[h.store.data.ativos[CHAT]];
   const nomes = camp().clubes.map((c) => c.nome);
   const em = (i) => camp().clubes[i].jogadores;
+  // nas inscrições: o admin sai e volta digitando o nome do time (o mesmo ou outro)
   dz(ADMa, nomes[0]); dz(id(130), nomes[0]); dz(id(131), nomes[1]);
-  assert.match(tx(dz(id(131), '/adicionar @x ' + nomes[1], { mentions: [id(132)] })), /Só admin/);
-  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[1], { mentions: [id(132)] })), /adicionado ao/);
-  assert.deepEqual(em(1), [id(131), id(132)]);
-  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[2], { mentions: [id(132)] })), /já está no/);
-  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[1], { mentions: [id(133)] })), /completo/);
-  // /adicionar com gols continua sendo a soma de estatísticas
-  assert.doesNotMatch(tx(dz(ADMa, '/adicionar @x 2 gols', { mentions: [id(133)] })), /adicionado ao/);
-  // sair do próprio time e voltar
-  assert.match(tx(dz(id(150), '/voltar')), /não saiu de nenhum/);
-  dz(ADMa, '/removertime eu');
+  dz(ADMa, '/RM eu');
   assert.ok(!em(0).includes(ADMa));
-  assert.match(tx(dz(ADMa, '/voltar')), /voltou pro/);
-  assert.ok(em(0).includes(ADMa));
-  // tirado por um admin: também pode voltar sozinho (mesmo time) ou escolher outro com vaga
-  dz(ADMa, '/RM @x', { mentions: [id(130)] });
-  assert.match(tx(dz(id(130), '/voltar')), /voltou pro/);
-  assert.ok(em(0).includes(id(130)));
-  dz(ADMa, '/RM @x', { mentions: [id(130)] });
-  assert.match(tx(dz(id(130), '/voltar ' + nomes[1])), /completo/); // outro time, mas sem vaga
-  assert.match(tx(dz(id(130), '/voltar ' + nomes[2])), /entrou no/);
-  assert.ok(em(2).includes(id(130)) && !em(0).includes(id(130)), 'escolheu outro time');
-  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[0], { mentions: [id(130)] })), /já está no/);
-  dz(ADMa, '/RM @x', { mentions: [id(130)] });
-  assert.match(tx(dz(ADMa, '/adicionar @x', { mentions: [id(130)] })), /adicionado ao/); // admin devolve ao último time
-  assert.ok(em(2).includes(id(130)));
-  dz(ADMa, '/RM @x', { mentions: [id(130)] }); dz(id(130), '/voltar ' + nomes[0]);
-  assert.ok(em(0).includes(id(130)), 'volta pro primeiro time de novo');
-  // vaga ocupada: não volta
-  dz(ADMa, '/removertime eu'); dz(id(140), nomes[0]);
-  assert.match(tx(dz(ADMa, '/voltar')), /está completo/);
-  dz(ADMa, '/RM @x', { mentions: [id(140)] });
-  dz(ADMa, '/voltar');
-  assert.ok(em(0).includes(ADMa));
-  // fecha os outros times e começa; depois, com o camp rolando, tira e devolve alguém
-  dz(id(134), nomes[2]); dz(id(135), nomes[2]); dz(id(136), nomes[3]); dz(id(137), nomes[3]);
+  dz(ADMa, nomes[0]);
+  assert.ok(em(0).includes(ADMa), 'voltou pro mesmo time nas inscrições');
+  dz(ADMa, '/RM eu'); dz(ADMa, nomes[2]);
+  assert.ok(em(2).includes(ADMa) && !em(0).includes(ADMa), 'foi pra outro time nas inscrições');
+  // fecha o camp
+  dz(ADMa, '/RM eu'); dz(id(132), nomes[1]); dz(id(133), nomes[2]); dz(id(134), nomes[3]); dz(id(135), nomes[3]); dz(id(138), nomes[2]);
+  dz(ADMa, nomes[0]);
   assert.equal(camp().status, 'andamento');
-  dz(ADMa, '/RM @x', { mentions: [id(136)] });
-  assert.ok(!em(3).includes(id(136)));
-  const rs = dz(ADMa, '/adicionar @x', { mentions: [id(136)] });
-  assert.match(tx(rs), /adicionado ao/);
-  assert.ok(em(3).includes(id(136)), 'voltou com o camp rolando');
+  // com o camp rolando: removido por um admin volta digitando o nome do time
+  dz(ADMa, '/RM @x', { mentions: [id(135)] });
+  assert.ok(!em(3).includes(id(135)));
+  assert.match(tx(dz(id(135), nomes[3])), /voltou pro/);
+  assert.ok(em(3).includes(id(135)), 'voltou pro mesmo time com o camp rolando');
   const jogos = Object.values(h.store.data.partidas).filter((p) => p.estado !== 'finalizada');
   const lado = jogos.flatMap((p) => [p.timeA, p.timeB]).find((l) => l.clube === nomes[3]);
-  if (lado) assert.ok(lado.jogadores.includes(id(136)), 'o jogo em andamento também ganhou o jogador de volta');
-  // sem camp aberto de times: erro claro
-  assert.match(tx(dz(ADMa, '/adicionar')), /Use assim/);
+  if (lado) assert.ok(lado.jogadores.includes(id(135)), 'o jogo em andamento ganha o jogador de volta');
+  // o admin se remove e escolhe OUTRO time que tem vaga
+  dz(ADMa, '/RM @x', { mentions: [id(135)] }); dz(ADMa, '/RM eu');
+  assert.match(tx(dz(id(135), nomes[0])), /entrou no/); // vaga do time do admin
+  assert.ok(em(0).includes(id(135)));
+  // time cheio: avisa e não entra; quem nunca saiu não é afetado por digitar nome de time
+  assert.match(tx(dz(ADMa, nomes[1])), /completo/);
+  assert.equal(dz(id(136), nomes[1]).length, 0, 'quem nunca saiu: digitar o nome não faz nada');
+  assert.ok(!em(1).includes(id(136)));
+  // /adicionar voltou a ser só o /add de estatísticas
+  assert.doesNotMatch(tx(dz(ADMa, '/adicionar @x 2 gols', { mentions: [id(131)] })), /adicionado ao/);
+  assert.match(tx(dz(ADMa, '/voltar')), /^$/); // comando que não existe mais
 }
-console.log('✅ /adicionar e /voltar: ok');
+console.log('✅ removido volta digitando o nome do time: ok');
