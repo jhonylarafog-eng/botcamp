@@ -494,14 +494,23 @@ console.log('✅ /preencherboot: ok');
   assert.ok(!em(0).includes(ADMa));
   assert.match(tx(dz(ADMa, '/voltar')), /voltou pro/);
   assert.ok(em(0).includes(ADMa));
-  // tirado por um admin: não volta sozinho; o admin devolve com /adicionar sem dizer o time
+  // tirado por um admin: também pode voltar sozinho (mesmo time) ou escolher outro com vaga
   dz(ADMa, '/RM @x', { mentions: [id(130)] });
-  assert.match(tx(dz(id(130), '/voltar')), /Foi um admin/);
-  assert.match(tx(dz(ADMa, '/adicionar @x', { mentions: [id(130)] })), /adicionado ao/);
+  assert.match(tx(dz(id(130), '/voltar')), /voltou pro/);
   assert.ok(em(0).includes(id(130)));
+  dz(ADMa, '/RM @x', { mentions: [id(130)] });
+  assert.match(tx(dz(id(130), '/voltar ' + nomes[1])), /completo/); // outro time, mas sem vaga
+  assert.match(tx(dz(id(130), '/voltar ' + nomes[2])), /entrou no/);
+  assert.ok(em(2).includes(id(130)) && !em(0).includes(id(130)), 'escolheu outro time');
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[0], { mentions: [id(130)] })), /já está no/);
+  dz(ADMa, '/RM @x', { mentions: [id(130)] });
+  assert.match(tx(dz(ADMa, '/adicionar @x', { mentions: [id(130)] })), /adicionado ao/); // admin devolve ao último time
+  assert.ok(em(2).includes(id(130)));
+  dz(ADMa, '/RM @x', { mentions: [id(130)] }); dz(id(130), '/voltar ' + nomes[0]);
+  assert.ok(em(0).includes(id(130)), 'volta pro primeiro time de novo');
   // vaga ocupada: não volta
   dz(ADMa, '/removertime eu'); dz(id(140), nomes[0]);
-  assert.match(tx(dz(ADMa, '/voltar')), /já foi ocupado/);
+  assert.match(tx(dz(ADMa, '/voltar')), /está completo/);
   dz(ADMa, '/RM @x', { mentions: [id(140)] });
   dz(ADMa, '/voltar');
   assert.ok(em(0).includes(ADMa));

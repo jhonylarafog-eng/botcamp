@@ -167,7 +167,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 ### /adicionar e /voltar
 - **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu time` pra você). Vale nas inscrições e com o camp rolando (os jogos que ainda não acabaram ganham o jogador). Se o time estiver cheio ou a pessoa já estiver em outro time, avisa. No camp aberto ela entra na lista de inscritos.
 - **/adicionar @fulano** sem o nome do time devolve a pessoa pro time de onde ela saiu.
-- **/voltar**: quem saiu do próprio time com `/removertime eu` volta pro mesmo time, se a vaga ainda estiver livre (se um reserva já entrou, usa `/reserva` ou pede pra um admin). Quem foi tirado por um admin só volta com `/adicionar`.
+- **/voltar [nome do time]**: quem saiu de um time (por conta própria ou tirado por um admin) volta pro mesmo time ou escolhe outro, **em qualquer fase** do camp, desde que o time tenha vaga livre. Sem o nome, volta pro time de onde saiu. Se o time estiver cheio, o bot mostra quais têm vaga. No camp aberto volta pra lista de inscritos.
 - `/adicionar @fulano 3 gols 2 assistências` continua somando estatísticas, igual ao `/add`.
 
 ### Camp com 3 times e /completar
