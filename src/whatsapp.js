@@ -719,8 +719,16 @@ async function conectar() {
   versaoAtual = version;
   console.log(`Versão do WhatsApp Web usada: ${version.join('.')} (opção ${(versaoIdx % versoes.length) + 1} de ${versoes.length})`);
 
+  // cache dos dados dos grupos: sem isso, TODA mensagem enviada num grupo pede os dados do grupo ao WhatsApp,
+  // e o WhatsApp responde "rate-overlimit" (429) quando o bot manda várias mensagens seguidas
+  const cacheGrupos = new Map(); // chatId -> { meta, em }
+  const VALE_GRUPO = 5 * 60 * 1000;
   const sock = makeWASocket({
     version,
+    cachedGroupMetadata: async (jid) => {
+      const c = cacheGrupos.get(jid);
+      return c && Date.now() - c.em < VALE_GRUPO ? c.meta : undefined;
+    },
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
     msgRetryCounterCache,
     logger,
@@ -730,6 +738,17 @@ async function conectar() {
     syncFullHistory: false,
     getMessage: async (key) => conteudos.get(key.id),
   });
+  // as consultas do próprio bot (groupMetadata) também usam o cache; mudou o grupo = esquece
+  const metaOriginal = sock.groupMetadata.bind(sock);
+  sock.groupMetadata = async (jid) => {
+    const c = cacheGrupos.get(jid);
+    if (c && Date.now() - c.em < VALE_GRUPO) return c.meta;
+    const meta = await metaOriginal(jid);
+    cacheGrupos.set(jid, { meta, em: Date.now() });
+    return meta;
+  };
+  sock.ev.on('group-participants.update', (ev) => cacheGrupos.delete(ev.id));
+  sock.ev.on('groups.update', (lista) => { for (const g of lista || []) if (g.id) cacheGrupos.delete(g.id); });
   // toda mensagem enviada (por qualquer parte do bot) fica guardada para eventual reenvio
   const enviarOriginal = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...args) => {

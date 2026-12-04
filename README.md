@@ -185,3 +185,6 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, listas de times) **marcam as pessoas** que aparecem.
 - Quando o camp chega na hora de escolher o time, o bot **abre o grupo** (se estiver fechado) e **marca todo mundo** na mensagem das inscrições.
 - `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).
+
+### Estabilidade
+- O bot guarda por 5 minutos os dados de cada grupo (membros/admins) em vez de pedir ao WhatsApp a cada mensagem enviada. Isso evita o erro `rate-overlimit` (429) que travava o bot quando ele mandava várias mensagens seguidas.
