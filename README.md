@@ -164,6 +164,12 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo. O bot **fecha o grupo** antes de começar (só admin fala); um admin libera depois com `/abrir`.
 - O bot não enxerga o camp do outro bot: você informa quantas vagas faltam e o nome do time. Se o outro bot ignorar comandos de outro bot, não vai funcionar.
 
+### /adicionar e /voltar
+- **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu time` pra você). Vale nas inscrições e com o camp rolando (os jogos que ainda não acabaram ganham o jogador). Se o time estiver cheio ou a pessoa já estiver em outro time, avisa. No camp aberto ela entra na lista de inscritos.
+- **/adicionar @fulano** sem o nome do time devolve a pessoa pro time de onde ela saiu.
+- **/voltar**: quem saiu do próprio time com `/removertime eu` volta pro mesmo time, se a vaga ainda estiver livre (se um reserva já entrou, usa `/reserva` ou pede pra um admin). Quem foi tirado por um admin só volta com `/adicionar`.
+- `/adicionar @fulano 3 gols 2 assistências` continua somando estatísticas, igual ao `/add`.
+
 ### Camp com 3 times e /completar
 - No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).
 - **/completar** (admin, durante as inscrições): preenche as vagas que faltam (ex.: um time inteiro faltando) sorteando membros do grupo que **não têm histórico de partidas e nunca mandaram mensagem no grupo**, e já começa o camp. Se não houver gente suficiente assim, não completa e avisa. O bot só sabe quem falou a partir do momento em que esta versão entrou no ar.

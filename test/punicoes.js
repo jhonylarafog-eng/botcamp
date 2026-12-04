@@ -469,3 +469,54 @@ console.log('✅ camp com 3 times + /completar: ok');
   assert.equal(rs.concat(r2).filter((r) => /^\/at /.test(r.text || '')).length, 2);
 }
 console.log('✅ /preencherboot: ok');
+
+// ---------- /adicionar (alguém num time) e /voltar ----------
+{
+  const ADMa = 'adma@s.whatsapp.net';
+  const h = novo(17);
+  const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: 'n', text: texto, isAdmin: quem === ADMa, mentions: [], ...extra });
+  const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+  dz(ADMa, '/iniciarcampx2'); dz(ADMa, '7'); dz(ADMa, '5');
+  const camp = () => h.store.data.campeonatos[h.store.data.ativos[CHAT]];
+  const nomes = camp().clubes.map((c) => c.nome);
+  const em = (i) => camp().clubes[i].jogadores;
+  dz(ADMa, nomes[0]); dz(id(130), nomes[0]); dz(id(131), nomes[1]);
+  assert.match(tx(dz(id(131), '/adicionar @x ' + nomes[1], { mentions: [id(132)] })), /Só admin/);
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[1], { mentions: [id(132)] })), /adicionado ao/);
+  assert.deepEqual(em(1), [id(131), id(132)]);
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[2], { mentions: [id(132)] })), /já está no/);
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[1], { mentions: [id(133)] })), /completo/);
+  // /adicionar com gols continua sendo a soma de estatísticas
+  assert.doesNotMatch(tx(dz(ADMa, '/adicionar @x 2 gols', { mentions: [id(133)] })), /adicionado ao/);
+  // sair do próprio time e voltar
+  assert.match(tx(dz(id(150), '/voltar')), /não saiu de nenhum/);
+  dz(ADMa, '/removertime eu');
+  assert.ok(!em(0).includes(ADMa));
+  assert.match(tx(dz(ADMa, '/voltar')), /voltou pro/);
+  assert.ok(em(0).includes(ADMa));
+  // tirado por um admin: não volta sozinho; o admin devolve com /adicionar sem dizer o time
+  dz(ADMa, '/RM @x', { mentions: [id(130)] });
+  assert.match(tx(dz(id(130), '/voltar')), /Foi um admin/);
+  assert.match(tx(dz(ADMa, '/adicionar @x', { mentions: [id(130)] })), /adicionado ao/);
+  assert.ok(em(0).includes(id(130)));
+  // vaga ocupada: não volta
+  dz(ADMa, '/removertime eu'); dz(id(140), nomes[0]);
+  assert.match(tx(dz(ADMa, '/voltar')), /já foi ocupado/);
+  dz(ADMa, '/RM @x', { mentions: [id(140)] });
+  dz(ADMa, '/voltar');
+  assert.ok(em(0).includes(ADMa));
+  // fecha os outros times e começa; depois, com o camp rolando, tira e devolve alguém
+  dz(id(134), nomes[2]); dz(id(135), nomes[2]); dz(id(136), nomes[3]); dz(id(137), nomes[3]);
+  assert.equal(camp().status, 'andamento');
+  dz(ADMa, '/RM @x', { mentions: [id(136)] });
+  assert.ok(!em(3).includes(id(136)));
+  const rs = dz(ADMa, '/adicionar @x', { mentions: [id(136)] });
+  assert.match(tx(rs), /adicionado ao/);
+  assert.ok(em(3).includes(id(136)), 'voltou com o camp rolando');
+  const jogos = Object.values(h.store.data.partidas).filter((p) => p.estado !== 'finalizada');
+  const lado = jogos.flatMap((p) => [p.timeA, p.timeB]).find((l) => l.clube === nomes[3]);
+  if (lado) assert.ok(lado.jogadores.includes(id(136)), 'o jogo em andamento também ganhou o jogador de volta');
+  // sem camp aberto de times: erro claro
+  assert.match(tx(dz(ADMa, '/adicionar')), /Use assim/);
+}
+console.log('✅ /adicionar e /voltar: ok');
