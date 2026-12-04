@@ -39,9 +39,9 @@ if (!ADMIN_KEY) {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const store = new Store(path.join(DATA_DIR, 'campeonatos.json'));
 const PROTEGIDOS = (process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
-const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS });
-// grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
+const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS, donos: DONOS });
+// grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 

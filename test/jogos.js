@@ -443,6 +443,47 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   assert.strictEqual(bot2.jogos.ativo('quiz'), true);
 }
 
+// ---------- /desativar e /ativar: só o dono do bot ----------
+{
+  const store = new Store(null);
+  const DONO = '5511988887777@s.whatsapp.net';
+  const bot = new Bot(store, { rng: () => 0.5, donos: ['5511988887777'] });
+  const diz = (quem, texto, extra = {}) => bot.handle({ chatId: CHAT, senderId: quem, senderName: 'x', text: texto, isAdmin: quem === ADMIN || quem === DONO, ...extra });
+  const txt = (rs) => rs.map((r) => r.text).join('\n');
+  // admin comum não desativa; só o dono
+  assert.match(txt(diz(ADMIN, '/desativar cidade dorme')), /Só o dono/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), true);
+  assert.match(txt(diz(DONO, '/desativar cidade dorme')), /Desativado pelo dono: Cidade Dorme/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), false);
+  assert.match(txt(diz(ADMIN, '/cidadedorme')), /desativad/);
+  // o admin não consegue ligar de volta
+  assert.match(txt(diz(ADMIN, '/ligarjogo cidadedorme')), /só ele pode ativar/i);
+  assert.strictEqual(bot.jogos.ativo('cidade'), false);
+  // continua desligado depois de reiniciar o bot
+  assert.strictEqual(new Bot(store, { donos: ['5511988887777'] }).jogos.ativo('cidade'), false);
+  // lugares e quiz também
+  diz(DONO, '/desativar lugares'); diz(DONO, '/desativar quiz');
+  assert.strictEqual(bot.jogos.ativo('lugares'), false);
+  assert.strictEqual(bot.jogos.ativo('quiz'), false);
+  assert.match(txt(diz(ADMIN, '/ligarjogo quiz')), /só ele pode ativar/i);
+  // só o dono ativa de novo
+  assert.match(txt(diz(ADMIN, '/ativar cidade dorme')), /Só o dono/);
+  assert.match(txt(diz(DONO, '/ativar cidade dorme')), /Ativado: Cidade Dorme/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), true);
+  assert.ok(diz(ADMIN, '/cidadedorme').some((r) => r.todos), 'ativado pelo dono: o admin abre o jogo');
+  // desativar encerra o jogo que estiver rolando
+  diz(DONO, '/desativar cidade dorme');
+  assert.strictEqual(bot.jogos.get(CHAT), null, 'jogo em andamento foi encerrado');
+  // depois do /ativar, o admin volta a poder usar o /ligarjogo normal
+  diz(DONO, '/ativar cidade dorme');
+  diz(ADMIN, '/desligarjogo cidadedorme');
+  assert.match(txt(diz(ADMIN, '/ligarjogo cidadedorme')), /Ligado: Cidade Dorme/);
+  // sem donos configurados, ninguém usa
+  const sem = new Bot(new Store(null), { rng: () => 0.5 });
+  assert.match(sem.handle({ chatId: CHAT, senderId: DONO, senderName: 'x', text: '/desativar quiz', isAdmin: true }).map((r) => r.text).join(''), /Só o dono/);
+}
+console.log('✅ /desativar e /ativar (dono): ok');
+
 // ---------- ajuda ----------
 {
   const h = novo();

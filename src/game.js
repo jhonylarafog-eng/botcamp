@@ -7,7 +7,7 @@ const { norm, acharClube, clubesPorPrefixo } = require('./text');
 const rank = require('./rankings');
 const { Contagem } = require('./contagem');
 const { Puskas } = require('./puskas');
-const { Castigo } = require('./castigo');
+const { Castigo, variantes, usuario } = require('./castigo');
 const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
 const { Punicoes } = require('./punicoes');
@@ -97,14 +97,17 @@ const norma = (s) => norm(s).replace(/ /g, '');
 const tag = (id) => `@${id.split('@')[0]}`;
 
 class Bot {
-  constructor(store, { prefix = '/', rng = Math.random, dataDir = null, agora = () => Date.now(), protegidos = [] } = {}) {
+  constructor(store, { prefix = '/', rng = Math.random, dataDir = null, agora = () => Date.now(), protegidos = [], donos = [] } = {}) {
     this.store = store;
     this.prefix = prefix;
     this.rng = rng;
     this.puskas = new Puskas(store, { prefix, dataDir, agora });
     this.castigo = new Castigo(store, { agora, protegidos });
     this.contagem = new Contagem(store, { prefix });
-    this.jogos = new Jogos(store, { rng, agora }); // Quiz, Cidade Dorme, Adivinha o Lugar
+    // dono do bot (DONOS; sem isso, PROTEGIDOS): só ele usa /desativar e /ativar dos jogos
+    const numerosDono = new Set((donos.length ? donos : protegidos).flatMap(variantes).filter(Boolean));
+    const ehDono = (ids) => (ids || []).some((i) => variantes(usuario(i)).some((v) => numerosDono.has(v)));
+    this.jogos = new Jogos(store, { rng, agora, ehDono }); // Quiz, Cidade Dorme, Adivinha o Lugar
     this.historias = new Historias(store, { rng }); // /historiadeamor (brincadeira)
     this.punicoes = new Punicoes(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /ban e advertências
     this.mute = new Mute(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /mutar: apaga tudo que a pessoa mandar

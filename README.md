@@ -168,6 +168,10 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Quem foi removido do time (por um admin, ou o admin que usou `/removertime eu` / `/RM eu`) volta **digitando o nome do time**: o mesmo ou outro que tenha vaga livre, em qualquer fase do camp (inscrições ou camp rolando). Se o time estiver cheio, o bot avisa e mostra os times com vaga. Quem nunca saiu de um time não entra assim depois que o camp começa.
 - **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu nome do time` pra você). Vale nas inscrições e com o camp rolando. Avisa se o time está cheio ou se a pessoa já está em outro time. Sem o nome do time, devolve a pessoa pro time de onde ela saiu. No camp aberto entra na lista de inscritos. `/adicionar @fulano 3 gols` continua somando estatísticas, como o `/add`.
 
+### Desativar jogos (só o dono)
+- **/desativar cidade dorme**, **/desativar lugares** e **/desativar quiz**: só o dono do bot (número em `DONOS`, ou `PROTEGIDOS` se não houver `DONOS`) usa. O jogo fica desligado em todos os grupos, encerra o que estiver rolando e **continua desligado, inclusive depois de reiniciar**, até o dono usar **/ativar** (ex.: `/ativar cidade dorme`).
+- Enquanto estiver desativado pelo dono, o `/ligarjogo` dos admins não liga de volta.
+
 ### Camp com 3 times e /completar
 - No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).
 - **/completar** (admin, durante as inscrições): preenche as vagas que faltam (ex.: um time inteiro faltando) sorteando membros do grupo que **não têm histórico de partidas e nunca mandaram mensagem no grupo**, e já começa o camp. Se não houver gente suficiente assim, não completa e avisa. O bot só sabe quem falou a partir do momento em que esta versão entrou no ar.

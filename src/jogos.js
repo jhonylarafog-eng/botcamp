@@ -5,6 +5,7 @@
 // Prazos (timers) usam this.agendar(ms, fn), que o whatsapp.js define. O estado fica em store.data.jogos.
 
 const { norm, levenshtein } = require('./text');
+const { usuario } = require('./castigo');
 const { PERGUNTAS, INDICES } = require('./quiz_dados');
 const { LUGARES } = require('./lugares_dados');
 
@@ -55,8 +56,9 @@ function bate(texto, aliases, { fuzzy = true, maxPalavras = 12 } = {}) {
 }
 
 class Jogos {
-  constructor(store, { rng = Math.random, agora = () => Date.now() } = {}) {
+  constructor(store, { rng = Math.random, agora = () => Date.now(), ehDono = () => false } = {}) {
     this.store = store;
+    this.ehDono = ehDono;
     this.rng = rng;
     this.agora = agora;
     this.agendar = () => {}; // o whatsapp.js troca por setTimeout
@@ -184,9 +186,29 @@ class Jogos {
     const soAdmin = () => { say('Só admin faz isso.'); return true; };
 
     switch (cmd) {
+      // só o dono do bot: /desativar e /ativar. Desativado pelo dono fica desligado até o dono ativar de novo (admin não consegue ligar)
+      case 'desativar': case 'ativar': {
+        const ids = [quem, ...((msg.formas && msg.formas[usuario(quem)]) || [])];
+        if (!this.ehDono(ids)) { say('Só o dono do bot usa esse comando.'); return true; }
+        const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
+        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme ou /${cmd} lugares.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
+        const ligar = cmd === 'ativar';
+        this.definir(tipo, ligar);
+        this.store.data.jogosTravados = { ...(this.store.data.jogosTravados || {}), [tipo]: !ligar };
+        if (!ligar) for (const [cid, jg] of Object.entries(this.todos())) if (jg.tipo === tipo) this.apagar(cid); // encerra os que estiverem rolando
+        this.store.salvar();
+        const nome = NOME_JOGO[tipo].replace(/^(o|a) /, '');
+        say(`${ligar ? '🟢 Ativado' : '🔴 Desativado pelo dono'}: ${nome}.${ligar ? '' : ` Fica desligado até o dono usar /ativar ${nome.toLowerCase()}.`}\n\n*Jogos agora:*\n${this.statusJogos()}`);
+        return true;
+      }
       case 'ligarjogo': case 'desligarjogo': {
         if (!admin) return soAdmin();
         const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
+        if (tipo && cmd === 'ligarjogo' && (this.store.data.jogosTravados || {})[tipo] &&
+            !this.ehDono([quem, ...((msg.formas && msg.formas[usuario(quem)]) || [])])) {
+          say(`🔒 ${NOME_JOGO[tipo].replace(/^(o|a) /, '')} foi desativado pelo dono do bot. Só ele pode ativar de novo.`);
+          return true;
+        }
         if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidadedorme ou /${cmd} lugares.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
         const ligar = cmd === 'ligarjogo';
         this.definir(tipo, ligar);
