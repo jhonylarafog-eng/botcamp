@@ -508,7 +508,15 @@ console.log('✅ /preencherboot: ok');
   assert.match(tx(dz(ADMa, nomes[1])), /completo/);
   assert.equal(dz(id(136), nomes[1]).length, 0, 'quem nunca saiu: digitar o nome não faz nada');
   assert.ok(!em(1).includes(id(136)));
-  // /adicionar voltou a ser só o /add de estatísticas
+  // /adicionar @fulano time (admin): coloca alguém no time, inclusive com o camp rolando
+  assert.match(tx(dz(id(136), '/adicionar @x ' + nomes[0], { mentions: [id(139)] })), /Só admin/);
+  dz(ADMa, '/RM @x', { mentions: [id(135)] }); // abre uma vaga no time 0
+  const ra = dz(ADMa, '/adicionar @x ' + nomes[0], { mentions: [id(139)] });
+  assert.match(tx(ra), /adicionado ao/);
+  assert.ok(em(0).includes(id(139)));
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[1], { mentions: [id(140)] })), /completo/);
+  assert.match(tx(dz(ADMa, '/adicionar @x ' + nomes[0], { mentions: [id(139)] })), /já está no/);
+  // /adicionar com gols continua somando estatísticas
   assert.doesNotMatch(tx(dz(ADMa, '/adicionar @x 2 gols', { mentions: [id(131)] })), /adicionado ao/);
   assert.match(tx(dz(ADMa, '/voltar')), /^$/); // comando que não existe mais
 }
