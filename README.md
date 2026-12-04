@@ -160,6 +160,10 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Quando a vitória é confirmada, o bot mostra os dois times e marca **todo mundo**: quem avança e quem foi eliminado.
 - Em /listatimes e /status, os clubes **já classificados** na fase aparecem com todos os jogadores marcados.
 
+### /preencherboot (preencher o time do outro bot)
+- Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo.
+- O bot não enxerga o camp do outro bot: você informa quantas vagas faltam e o nome do time. Se o outro bot ignorar comandos de outro bot, não vai funcionar.
+
 ### Camp com 3 times e /completar
 - No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).
 - **/completar** (admin, durante as inscrições): preenche as vagas que faltam (ex.: um time inteiro faltando) sorteando membros do grupo que **não têm histórico de partidas e nunca mandaram mensagem no grupo**, e já começa o camp. Se não houver gente suficiente assim, não completa e avisa. O bot só sabe quem falou a partir do momento em que esta versão entrou no ar.

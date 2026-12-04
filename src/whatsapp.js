@@ -415,6 +415,7 @@ async function enviarLote(sock, respostas) {
   const chatId = respostas[0]?.chatId;
   try {
     for (const r of respostas) {
+      if (r.espera) await dormir(r.espera); // pausa entre mensagens seguidas
       if (r.grupo) { await mudarGrupo(sock, r.chatId, r.grupo, estadoGrupo); continue; }
       if (r.castigo) { await aplicarCastigo(sock, r.chatId, r.castigo); continue; }
       if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual, !!r.silencioso); continue; }
@@ -650,7 +651,7 @@ async function processar(sock, m) {
   }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
   let membros = null;
-  if (comando && /^\S{1}(completar|preencher)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}(completar|preencher|preencherboot)(\s|$)/i.test(semAcento)) {
     try {
       const meta = await sock.groupMetadata(chatId);
       const lim = (x) => String(x || '').split('@')[0].split(':')[0];

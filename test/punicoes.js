@@ -441,3 +441,30 @@ console.log('✅ removertime eu: ok');
   assert.equal(c2().status, 'inscricoes');
 }
 console.log('✅ camp com 3 times + /completar: ok');
+
+// ---------- /preencherboot: escreve "/at @fulano time" do outro bot ----------
+{
+  const ADMb = 'admb@s.whatsapp.net';
+  const h = novo(16);
+  const dz = (quem, texto, extra = {}) => h.bot.handle({ chatId: CHAT, senderId: quem, senderName: quem === ADMb ? 'adm' : undefined, text: texto, isAdmin: quem === ADMb, mentions: [], ...extra });
+  const tx = (rs) => rs.map((r) => r.text || '').join('\n');
+  h.bot.contarMensagem(CHAT, id(500));
+  const membros = [ADMb, id(500), id(600), id(601), id(602)].map((x) => ({ id: x, formas: [x] }));
+  assert.match(tx(dz(id(600), '/preencherboot 2 Flamengo', { membros })), /Só admin/);
+  assert.match(tx(dz(ADMb, '/preencherboot', { membros })), /Use assim/);
+  const rs = dz(ADMb, '/preencher boot 2 Real Madrid', { membros });
+  const ats = rs.filter((r) => /^\/at /.test(r.text || ''));
+  assert.equal(ats.length, 2, 'um /at por vaga');
+  for (const a of ats) {
+    assert.match(a.text, /^\/at @\S+ Real Madrid$/);
+    assert.equal(a.mentions.length, 1);
+    assert.ok(a.espera > 0, 'pausa entre as mensagens');
+    assert.ok([id(600), id(601), id(602)].includes(a.mentions[0]), 'só quem não tem histórico (nem o admin, nem quem já falou)');
+  }
+  assert.notEqual(ats[0].mentions[0], ats[1].mentions[0]);
+  // quem já foi colocado não é sorteado de novo
+  const r2 = dz(ADMb, '/preencherboot 2 Real Madrid', { membros });
+  assert.match(tx(r2), /só achei 1/);
+  assert.equal(rs.concat(r2).filter((r) => /^\/at /.test(r.text || '')).length, 2);
+}
+console.log('✅ /preencherboot: ok');

@@ -24,6 +24,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 (admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time · atalho: /RM (ex.: /RM @fulano · /RM eu); o primeiro reserva entra no lugar
 /reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
 (admin) /completar — preenche as vagas que faltam (ex.: camp de 3 times com 1 faltando) com pessoas do grupo *sem histórico de partidas e que nunca falaram no grupo*, sorteadas, e já começa
+(admin) /preencherboot N nome do time — o bot escreve /at @fulano nome do time no grupo, pra N pessoas sem histórico, e preenche o time que falta no *outro bot*
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
 (admin) /cancelar — cancela o campeonato
@@ -300,7 +301,9 @@ class Bot {
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
       case 'removertime': case 'rm': return this.removerTime(ctx, camp, args);
-      case 'completar': case 'preencher': return this.completar(ctx, camp);
+      case 'preencherboot': return this.preencherBoot(ctx, args);
+      case 'completar': return this.completar(ctx, camp);
+      case 'preencher': return /^boot(\s|$)/i.test(args.trim()) ? this.preencherBoot(ctx, args.trim().replace(/^boot\s*/i, '')) : this.completar(ctx, camp);
       case 'reserva': return this.entrarReserva(ctx, camp);
       case 'sairreserva': return this.sairReserva(ctx, camp);
       case 'reservas': return this.listaReservas(ctx, camp);
@@ -830,6 +833,45 @@ class Bot {
   }
 
 
+  // membros do grupo que não estão no camp e não têm histórico: nenhuma partida, nunca usaram o bot e nunca mandaram mensagem
+  semHistorico(msg, camp) {
+    const jaTem = new Set();
+    const add = (id) => { if (id) jaTem.add(this.chaveId(id)); };
+    for (const c of (camp && camp.clubes) || []) c.jogadores.forEach(add);
+    ((camp && camp.inscritos) || []).forEach(add);
+    ((camp && camp.reservas) || []).forEach(add);
+    for (const p of Object.values(this.store.data.partidas || {})) {
+      for (const lado of [p.timeA, p.timeB]) ((lado && lado.jogadores) || []).forEach(add);
+    }
+    Object.keys(this.store.data.jogadores || {}).forEach(add);
+    Object.keys((this.store.data.falaram || {})[msg.chatId] || {}).forEach((k) => jaTem.add(k));
+    return (msg.membros || []).filter((m) => !(m.formas || [m.id]).some((f) => jaTem.has(this.chaveId(f))));
+  }
+
+  // /preencherboot N nome do time (ou /preencher boot N nome do time) — admin: o bot escreve no grupo o comando do OUTRO bot
+  // ("/at @fulano nome do time") pra cada pessoa sorteada, preenchendo as vagas que faltam no camp do outro bot
+  preencherBoot(ctx, args) {
+    const { say, msg, push } = ctx;
+    if (!msg.isAdmin) return say('Só admin usa o preencher boot.');
+    const m = String(args || '').trim().match(/^(\d{1,2})\s+([\s\S]+)$/);
+    if (!m) return say('Use assim: /preencherboot 3 nome do time\n(quantas vagas faltam e o nome do time, igual está no outro bot)');
+    const n = parseInt(m[1], 10);
+    const time = m[2].trim();
+    if (n < 1 || n > 6) return say('Posso preencher de 1 a 6 vagas por vez.');
+    if (!(msg.membros || []).length) return say('Não consegui ver a lista de membros do grupo agora. Tenta de novo daqui a pouco.');
+    const elegiveis = this.semHistorico(msg, this.campAtivo(msg.chatId));
+    if (elegiveis.length < n) {
+      return say(`Preciso de ${n} pessoa${n === 1 ? '' : 's'} sem histórico de partidas e sem mensagens, mas só achei ${elegiveis.length}. Não preenchi.`);
+    }
+    const sorteados = this.embaralhar(elegiveis).slice(0, n).map((x) => x.id);
+    for (const id of sorteados) this.store.jogador(id); // vira "conhecido": não é sorteado de novo
+    this.store.salvar();
+    push([
+      { chatId: msg.chatId, text: `🎲 Preenchendo ${n} vaga${n === 1 ? '' : 's'} do *${time}* no outro bot, uma por vez...` },
+      ...sorteados.map((id) => ({ chatId: msg.chatId, text: `/at ${tag(id)} ${time}`, mentions: [id], espera: 2500 })),
+    ]);
+  }
+
   // /completar — admin: preenche as vagas que faltam com membros do grupo sem histórico de partidas e sem mensagens no grupo
   completar(ctx, camp) {
     const { say, msg } = ctx;
@@ -841,18 +883,7 @@ class Bot {
       ? this.vagasAberto(camp) - camp.inscritos.length
       : camp.clubes.reduce((n, c) => n + Math.max(0, camp.tamanho - c.jogadores.length), 0);
     if (falta <= 0) return say('Já está tudo completo.');
-    // quem já está no camp (times, inscritos, reservas) ou tem histórico: partidas, uso do bot ou mensagem no grupo
-    const jaTem = new Set();
-    const add = (id) => { if (id) jaTem.add(this.chaveId(id)); };
-    for (const c of camp.clubes) c.jogadores.forEach(add);
-    (camp.inscritos || []).forEach(add);
-    (camp.reservas || []).forEach(add);
-    for (const p of Object.values(this.store.data.partidas || {})) {
-      for (const lado of [p.timeA, p.timeB]) ((lado && lado.jogadores) || []).forEach(add);
-    }
-    Object.keys(this.store.data.jogadores || {}).forEach(add);
-    Object.keys((this.store.data.falaram || {})[msg.chatId] || {}).forEach((k) => jaTem.add(k));
-    const elegiveis = membros.filter((m) => !(m.formas || [m.id]).some((f) => jaTem.has(this.chaveId(f))));
+    const elegiveis = this.semHistorico(msg, camp);
     if (elegiveis.length < falta) {
       return say(`Faltam ${falta} vaga${falta === 1 ? '' : 's'}, mas só tem ${elegiveis.length} pessoa${elegiveis.length === 1 ? '' : 's'} no grupo sem histórico de partidas e sem mensagens. Não completei.`);
     }
