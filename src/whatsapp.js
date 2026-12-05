@@ -43,6 +43,8 @@ const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/
 const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS, donos: DONOS });
 // grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
+const { deveProcessar, jaVista, recente } = require('./entrada');
+const mensagensVistas = new Set();
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 
 // A biblioteca de criptografia (libsignal) despeja objetos de sessão — com chaves — nos logs a cada renovação.
@@ -837,16 +839,17 @@ async function conectar() {
     for (const m of messages) {
       console.log(`[rx] ${type} ${String(m.key?.remoteJid || '').slice(0, 14)} ${m.key?.fromMe ? 'eu' : 'outro'} ${m.message ? Object.keys(m.message)[0] : m.messageStubType ? 'aviso-' + m.messageStubType : 'SEM-CONTEUDO'}`);
     }
-    if (type !== 'notify') return;
     for (const m of messages) {
       // aviso do próprio grupo: "fulano adicionou você" / "fulano criou o grupo" (descobre quem adicionou o bot)
-      if (m.messageStubType && m.key?.remoteJid?.endsWith('@g.us') && [20, 27, 31].includes(Number(m.messageStubType))) {
+      if ((type === 'notify' || recente(m)) && m.messageStubType && m.key?.remoteJid?.endsWith('@g.us') && [20, 27, 31].includes(Number(m.messageStubType))) {
         const params = (m.messageStubParameters || []).join(' ');
         const eu = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]);
         if (Number(m.messageStubType) === 20 || eu.some((n) => params.includes(n))) {
           entradaNoGrupo(sock, m.key.remoteJid, m.participant || m.key.participant || '');
         }
       }
+      // o tipo do lote não vale (ver entrada.js): cada mensagem é avaliada sozinha, e nunca é tratada duas vezes
+      if (!deveProcessar(m, type) || jaVista(mensagensVistas, m)) continue;
       fila = fila.then(() => processar(sock, m)).catch((e) => console.error('Erro na fila:', e));
     }
   });

@@ -195,4 +195,5 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).
 
 ### Estabilidade
+- **Mensagens no mesmo instante:** o WhatsApp junta mensagens que chegam quase juntas num lote e marca o lote todo com o tipo da primeira. Quando uma mensagem do próprio bot vinha primeiro, as mensagens das pessoas no mesmo lote eram marcadas como "eco" e ignoradas (por isso, quando duas pessoas mandavam o nome do time ou "eu" ao mesmo tempo, só uma contava). Agora cada mensagem é avaliada sozinha (`src/entrada.js`): vale se for recente, e nunca é tratada duas vezes.
 - O bot guarda por 5 minutos os dados de cada grupo (membros/admins) em vez de pedir ao WhatsApp a cada mensagem enviada. Isso evita o erro `rate-overlimit` (429) que travava o bot quando ele mandava várias mensagens seguidas.
