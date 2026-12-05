@@ -8,6 +8,7 @@ const { norm, levenshtein } = require('./text');
 const { usuario } = require('./castigo');
 const { PERGUNTAS, INDICES } = require('./quiz_dados');
 const { LUGARES } = require('./lugares_dados');
+const { PALAVRAS } = require('./desenho_dados');
 
 const chave = (id) => String(id).split('@')[0].split(':')[0];
 const tag = (id) => `@${chave(id)}`;
@@ -18,11 +19,13 @@ const TEMPO_QUIZ = 30_000;
 const TEMPO_NOITE = 90_000;
 const TEMPO_DIA = 120_000;
 const TEMPO_VEZ = 150_000;
-const MAX = { cidade: 20, lugares: 12 };
+const TEMPO_DESENHO = 180_000; // tempo pra quem desenha mandar a imagem no privado
+const TEMPO_PALPITE = 90_000; // tempo pro grupo acertar depois que o desenho aparece
+const MAX = { cidade: 20, lugares: 12, desenho: 12 };
 // quais jogos estão ligados (um admin muda com /ligarjogo e /desligarjogo; a escolha fica salva)
-const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true };
-const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar' };
-const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares' };
+const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true, desenho: true };
+const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar', desenho: 'o Desenho' };
+const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares', desenho: 'desenho', gartic: 'desenho', desenhe: 'desenho', desenhar: 'desenho' };
 const IDADE_MAX_JOGO = 4 * 3600_000; // jogo parado há mais que isso deixa de calar o atendente
 
 const PAPEIS = {
@@ -114,6 +117,7 @@ class Jogos {
       if (g.tipo === 'quiz') rs = this.quizTempo(chatId, g);
       else if (g.tipo === 'cidade') rs = g.fase === 'noite' ? this.amanhecer(chatId, g) : g.fase === 'dia' ? this.apurar(chatId, g) : [];
       else if (g.tipo === 'lugares') rs = this.lugarTempo(chatId, g);
+      else if (g.tipo === 'desenho') rs = this.desenhoTempo(chatId, g);
     } catch (e) {
       console.error('Erro no prazo do jogo:', e);
     }
@@ -191,7 +195,7 @@ class Jogos {
         const ids = [quem, ...((msg.formas && msg.formas[usuario(quem)]) || [])];
         if (!this.ehDono(ids)) { say('Só o dono do bot usa esse comando.'); return true; }
         const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
-        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme ou /${cmd} lugares.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
+        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme, /${cmd} lugares ou /${cmd} desenho.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
         const ligar = cmd === 'ativar';
         this.definir(tipo, ligar);
         this.store.data.jogosTravados = { ...(this.store.data.jogosTravados || {}), [tipo]: !ligar };
@@ -209,7 +213,7 @@ class Jogos {
           say(`🔒 ${NOME_JOGO[tipo].replace(/^(o|a) /, '')} foi desativado pelo dono do bot. Só ele pode ativar de novo.`);
           return true;
         }
-        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidadedorme ou /${cmd} lugares.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
+        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidadedorme, /${cmd} lugares ou /${cmd} desenho.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
         const ligar = cmd === 'ligarjogo';
         this.definir(tipo, ligar);
         if (!ligar && g && g.tipo === tipo) this.apagar(chatId); // desligou: encerra o que estava rolando aqui
@@ -225,12 +229,12 @@ class Jogos {
         push(this.iniciarQuiz(chatId, quem, n, nivel));
         return true;
       }
-      case 'cidadedorme': case 'lugares': {
-        const tipo = cmd === 'lugares' ? 'lugares' : 'cidade';
-        if (!this.ativo(tipo)) { say(`🚫 ${NOME_JOGO[tipo].replace(/^o /, 'O ').replace(/^a /, 'A ')} está desativad${tipo === 'lugares' ? 'o' : 'a'} por enquanto.`); return true; }
+      case 'cidadedorme': case 'lugares': case 'desenho': case 'gartic': {
+        const tipo = cmd === 'lugares' ? 'lugares' : cmd === 'cidadedorme' ? 'cidade' : 'desenho';
+        if (!this.ativo(tipo)) { say(`🚫 ${NOME_JOGO[tipo].replace(/^o /, 'O ').replace(/^a /, 'A ')} está desativad${tipo === 'cidade' ? 'a' : 'o'} por enquanto.`); return true; }
         if (!admin) return soAdmin();
         if (g) { say(this.jaTemJogo(g)); return true; }
-        push(this.abrirLobby(chatId, cmd === 'lugares' ? 'lugares' : 'cidade', quem));
+        push(this.abrirLobby(chatId, tipo, quem));
         return true;
       }
       case 'entrar': {
@@ -245,8 +249,8 @@ class Jogos {
       }
       case 'iniciarjogo': {
         if (!admin) return soAdmin();
-        if (!g || g.fase !== 'inscricoes') { say('Não tem jogo com inscrições abertas. Abra com /cidadedorme ou /lugares.'); return true; }
-        push(g.tipo === 'cidade' ? this.comecarCidade(chatId, g) : this.comecarLugares(chatId, g));
+        if (!g || g.fase !== 'inscricoes') { say('Não tem jogo com inscrições abertas. Abra com /cidadedorme, /lugares ou /desenho.'); return true; }
+        push(g.tipo === 'cidade' ? this.comecarCidade(chatId, g) : g.tipo === 'desenho' ? this.comecarDesenho(chatId, g) : this.comecarLugares(chatId, g));
         return true;
       }
       case 'cancelarjogo': case 'pararjogo': case 'pararquiz': {
@@ -285,6 +289,9 @@ class Jogos {
         } else if (g.tipo === 'lugares' && g.fase === 'jogando') {
           if (!admin && chave(g.ordem[g.vez]) !== chave(quem)) { say('Só quem está descrevendo (ou um admin) pula a vez.'); return true; }
           push(this.lugarPular(chatId, g));
+        } else if (g.tipo === 'desenho' && g.fase === 'jogando') {
+          if (!admin && chave(g.ordem[g.vez]) !== chave(quem)) { say('Só quem está desenhando (ou um admin) pula a vez.'); return true; }
+          push(this.desenhoPular(chatId, g));
         } else {
           say('Aqui não dá pra pular.');
         }
@@ -296,7 +303,7 @@ class Jogos {
   }
 
   jaTemJogo(g) {
-    const nomes = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar' };
+    const nomes = NOME_JOGO;
     return `Já tem ${nomes[g.tipo]} rolando aqui. Um admin pode encerrar com /cancelarjogo.`;
   }
 
@@ -330,6 +337,17 @@ class Jogos {
       if (this.ehJogador(g, quem) && bate(texto, lugar.aliases)) { ctx.push(this.lugarAcerto(chatId, g, quem)); return true; }
       return false;
     }
+    if (g.tipo === 'desenho' && g.fase === 'jogando' && g.etapa === 'adivinhando') {
+      const desenhista = g.ordem[g.vez];
+      const palavra = PALAVRAS[g.palavra];
+      if (chave(quem) === chave(desenhista)) {
+        // quem desenhou não pode falar a palavra
+        if (bate(texto, palavra.aliases, { fuzzy: false, maxPalavras: 0 })) { ctx.push(this.desenhoEscorregou(chatId, g)); return true; }
+        return false;
+      }
+      if (this.ehJogador(g, quem) && bate(texto, palavra.aliases)) { ctx.push(this.desenhoAcerto(chatId, g, quem)); return true; }
+      return false;
+    }
     return false;
   }
 
@@ -339,7 +357,7 @@ class Jogos {
     const m = String(text || '').trim().match(/^\/(\S+)\s*([\s\S]*)$/);
     if (!m) return null;
     const cmd = norm(m[1]).replace(/ /g, '');
-    if (!['meupapel', 'meulugar', 'reenviar', 'matar', 'salvar', 'investigar'].includes(cmd)) return null;
+    if (!['meupapel', 'meulugar', 'minhapalavra', 'reenviar', 'matar', 'salvar', 'investigar'].includes(cmd)) return null;
     for (const t of tentativas) {
       const g = this.get(t.chatId);
       if (!g || g.fase === 'inscricoes') continue;
@@ -361,6 +379,7 @@ class Jogos {
       if (g.tipo === 'lugares' && cmd === 'meulugar') return dm(`🕵️ Seu lugar secreto é: *${LUGARES[g.lugares[p.id]].nome}*\nNão conte pra ninguém!`);
       return dm('Esse comando não vale para o jogo que está rolando.');
     }
+    if (cmd === 'minhapalavra') return this.reenviar(chatId, g, p, true) || dm('Acabei de reenviar. Confira e tente de novo em instantes.');
     if (g.tipo !== 'cidade') return dm('Esse comando só vale na Cidade Dorme.');
     const esperado = { matar: 'assassino', salvar: 'medico', investigar: 'detetive' }[cmd];
     if (g.fase !== 'noite') return dm('Agora não é a noite. Espere o bot avisar no grupo.');
@@ -403,6 +422,9 @@ class Jogos {
       } else if (!p.vivo) {
         rs.push(this.dm(chatId, p.id, '💀 Você está fora do jogo, mas pode continuar assistindo e comentando no grupo.'));
       }
+    } else if (g.tipo === 'desenho') {
+      if (g.fase === 'jogando' && g.etapa === 'desenhando' && chave(g.ordem[g.vez]) === chave(p.id)) rs.push(this.dm(chatId, p.id, this.textoPalavra(g)));
+      else rs.push(this.dm(chatId, p.id, '🎨 Agora não é a sua vez de desenhar. Quando for, a palavra chega aqui!'));
     } else {
       rs.push(this.dm(chatId, p.id, `🕵️ Seu lugar secreto é: *${LUGARES[g.lugares[p.id]].nome}*\nNão conte pra ninguém!${chave(g.ordem[g.vez]) === chave(p.id) ? '\n\n🎤 *É a sua vez agora!* Descreva sem dizer o nome.' : ''}`));
     }
@@ -423,6 +445,13 @@ class Jogos {
         `• De noite os assassinos matam alguém; de dia a gente discute e vota em quem acha que é assassino (/votar N).\n` +
         `• A cidade ganha se pegar todos os assassinos; eles ganham se sobrarem em número igual aos outros.\n` +
         `Mínimo ${5} jogadores.`
+      : tipo === 'desenho'
+      ? `🎨 *DESENHE E ADIVINHE* 🎨\n${SEP}\n` +
+        `Pessoal, vai começar o *jogo do desenho*!\n` +
+        `• Na sua vez, o bot manda uma *palavra secreta no seu privado*. Você *desenha* (no celular, ou no papel e tira foto) e *manda a imagem pro bot, no privado*.\n` +
+        `• O bot posta o desenho aqui no grupo, sem dizer quem fez, e quem *escrever a palavra certa* primeiro ganha 1 ponto (e quem desenhou também!).\n` +
+        `• Não vale escrever a palavra no desenho. Quem desenha e falar a palavra no grupo perde a vez.\n` +
+        `Mínimo ${3} jogadores.`
       : `🕵️ *ADIVINHA O LUGAR* 🕵️\n${SEP}\n` +
         `Pessoal, vai começar o *Adivinha o Lugar*!\n` +
         `• Cada um recebe um *lugar secreto no privado*.\n` +
@@ -771,6 +800,113 @@ class Jogos {
       return [this.say(chatId, r.text, r.mentions)];
     }
     return this.lugarVez(chatId, g);
+  }
+
+  // =====================================================================
+  // DESENHE E ADIVINHE (tipo Gartic)
+  // =====================================================================
+  textoPalavra(g) {
+    return `🎨 Sua palavra: *${PALAVRAS[g.palavra].nome}*\n\n` +
+      `Desenhe (no celular ou no papel, tirando foto) e *mande a imagem aqui no privado* em até ${TEMPO_DESENHO / 60000} minutos. ` +
+      `Não escreva a palavra no desenho!`;
+  }
+
+  comecarDesenho(chatId, g) {
+    const n = g.jogadores.length;
+    if (n < 3) return [this.say(chatId, `Precisa de pelo menos 3 jogadores (tem ${n}).`)];
+    g.ordem = this.embaralhar(g.jogadores.map((p) => p.id));
+    g.vez = 0;
+    g.pontos = {};
+    g.usadas = [];
+    g.fase = 'jogando';
+    g.inicio = this.agora();
+    const rs = [this.say(chatId,
+      `🎨 *DESENHE E ADIVINHE — COMEÇOU!* 🎨\n${SEP}\n` +
+      `Cada rodada, uma pessoa (segredo!) recebe uma palavra no privado e manda o desenho pro bot, que posta aqui.\n` +
+      `*Quem escrever a palavra certa primeiro ganha 1 ponto* (e quem desenhou também). ${n} rodadas, uma por jogador.`)];
+    rs.push(...this.desenhoVez(chatId, g));
+    return rs;
+  }
+
+  sortearPalavra(g) {
+    const livres = PALAVRAS.map((_, i) => i).filter((i) => !(g.usadas || []).includes(i));
+    const i = livres[Math.floor(this.rng() * livres.length)];
+    (g.usadas = g.usadas || []).push(i);
+    return i;
+  }
+
+  desenhoVez(chatId, g) {
+    const id = g.ordem[g.vez];
+    g.palavra = this.sortearPalavra(g);
+    g.etapa = 'desenhando';
+    this.prazo(chatId, g, TEMPO_DESENHO);
+    return [
+      this.say(chatId, `🎨 *Rodada ${g.vez + 1}/${g.ordem.length}* — alguém recebeu a palavra e está desenhando... ⏳`),
+      this.dm(chatId, id, this.textoPalavra(g), `⚠️ ${tag(id)} não consegui te mandar a palavra no privado. Mande */reenviar* aqui no grupo que eu tento de novo (ou um admin usa /pular).`),
+    ];
+  }
+
+  // o desenhista da vez, esperando mandar a imagem? (tentativas = [{chatId, formas}]). Devolve o chatId do jogo ou null.
+  aguardandoDesenho(tentativas) {
+    for (const t of tentativas || []) {
+      const g = this.get(t.chatId);
+      if (!g || g.tipo !== 'desenho' || g.fase !== 'jogando' || g.etapa !== 'desenhando') continue;
+      const formas = new Set((t.formas || []).map(chave));
+      if (formas.has(chave(g.ordem[g.vez]))) return t.chatId;
+    }
+    return null;
+  }
+
+  // a imagem chegou no privado: posta no grupo e abre os palpites
+  desenhoRecebido(chatId, imagem) {
+    const g = this.get(chatId);
+    if (!g || g.tipo !== 'desenho' || g.etapa !== 'desenhando') return [];
+    const id = g.ordem[g.vez];
+    g.etapa = 'adivinhando';
+    this.prazo(chatId, g, TEMPO_PALPITE);
+    this.store.salvar();
+    return [
+      { chatId, imagem, text: `🎨 *DESENHO ${g.vez + 1}/${g.ordem.length}* — o que é isso?\nEscreva o palpite aqui no grupo! ⏱️ ${TEMPO_PALPITE / 1000}s`, mentions: [] },
+      this.dm(chatId, id, '✅ Recebi o seu desenho e já postei no grupo! Agora é só esperar o pessoal acertar. (Não fale a palavra no grupo!)'),
+    ];
+  }
+
+  desenhoAcerto(chatId, g, quemBruto) {
+    const quem = this.ehJogador(g, quemBruto).id; // mesmo formato de id usado na ordem
+    const id = g.ordem[g.vez];
+    const palavra = PALAVRAS[g.palavra];
+    g.pontos[quem] = (g.pontos[quem] || 0) + 1;
+    g.pontos[id] = (g.pontos[id] || 0) + 1;
+    return [this.say(chatId, `✅ ${tag(quem)} acertou! Era *${palavra.nome}*, desenho de ${tag(id)}. (+1 ponto pra cada um — ${tag(quem)}: ${g.pontos[quem]} · ${tag(id)}: ${g.pontos[id]})`, [quem, id]), ...this.desenhoProxima(chatId, g)];
+  }
+
+  desenhoEscorregou(chatId, g) {
+    const id = g.ordem[g.vez];
+    return [this.say(chatId, `🚫 ${tag(id)} falou a palavra no grupo! Era *${PALAVRAS[g.palavra].nome}*. Vez anulada, ninguém pontua.`, [id]), ...this.desenhoProxima(chatId, g)];
+  }
+
+  desenhoTempo(chatId, g) {
+    const id = g.ordem[g.vez];
+    const palavra = PALAVRAS[g.palavra].nome;
+    if (g.etapa === 'desenhando') {
+      return [this.say(chatId, `⏰ ${tag(id)} não mandou o desenho a tempo. Era *${palavra}*. Próxima!`, [id]), ...this.desenhoProxima(chatId, g)];
+    }
+    return [this.say(chatId, `⏰ Acabou o tempo! Ninguém acertou o desenho de ${tag(id)}: era *${palavra}*.`, [id]), ...this.desenhoProxima(chatId, g)];
+  }
+
+  desenhoPular(chatId, g) {
+    const id = g.ordem[g.vez];
+    return [this.say(chatId, `⏭️ Vez pulada. A palavra de ${tag(id)} era *${PALAVRAS[g.palavra].nome}*.`, [id]), ...this.desenhoProxima(chatId, g)];
+  }
+
+  desenhoProxima(chatId, g) {
+    g.vez += 1;
+    if (g.vez >= g.ordem.length) {
+      const r = this.ranking(g, '🏁 *FIM DO DESENHE E ADIVINHE!*');
+      this.apagar(chatId);
+      return [this.say(chatId, r.text, r.mentions)];
+    }
+    return this.desenhoVez(chatId, g);
   }
 }
 

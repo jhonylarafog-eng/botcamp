@@ -462,7 +462,10 @@ async function enviarLote(sock, respostas) {
         } catch (e) { /* sem a lista, segue só com as marcações que já tem */ }
       }
       let res;
-      if (r.video) {
+      if (r.imagem) {
+        res = await sock.sendMessage(r.chatId, { image: r.imagem.buffer, caption: r.text, mentions: r.mentions, mimetype: r.imagem.mimetype });
+        await new Promise((ok) => setTimeout(ok, 1000));
+      } else if (r.video) {
         const buffer = fs.readFileSync(r.video.arquivo);
         res = await sock.sendMessage(r.chatId, { video: buffer, caption: r.text, mentions: r.mentions, mimetype: 'video/mp4' });
         await new Promise((ok) => setTimeout(ok, 1500)); // um de cada vez, sem atropelar
@@ -565,6 +568,23 @@ async function processar(sock, m) {
             const meus = new Set(tentativas.flatMap((t) => t.formas || []).map((f) => String(f).split('@')[0].split(':')[0]));
             for (const r of rs) if (r.privadoPara && meus.has(String(r.privadoPara).split('@')[0].split(':')[0])) r.destino = chatId;
             await enviarRespostas(sock, rs);
+            return;
+          }
+        }
+        // jogo do desenho: a imagem que o desenhista manda aqui vai pro grupo (sem dizer quem fez)
+        const imgMsg = desembrulhar(m.message).imageMessage;
+        if (imgMsg) {
+          const jogoId = bot.jogos.aguardandoDesenho(tentativas);
+          if (jogoId) {
+            try {
+              const buffer = await downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+              const rs = bot.jogos.desenhoRecebido(jogoId, { buffer, mimetype: imgMsg.mimetype || 'image/jpeg' });
+              for (const r of rs) if (r.privadoPara) r.destino = chatId;
+              await enviarRespostas(sock, rs);
+            } catch (e) {
+              console.error('[desenho] erro ao receber a imagem:', e.message);
+              lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Não consegui baixar a sua imagem. Tente mandar de novo (pode ser como foto, não como arquivo).' }));
+            }
             return;
           }
         }

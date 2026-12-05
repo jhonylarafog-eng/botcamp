@@ -44,8 +44,9 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 /quiz [N] [facil|misto] — (admin) quiz de futebol: o bot pergunta, o primeiro a acertar ganha ponto (padrão: 10 perguntas difíceis)
 /cidadedorme — (admin; só se estiver ligado) abre a Cidade Dorme: *eu* pra entrar, /iniciarjogo pra começar. Papéis e ações da noite no privado (/matar N, /salvar N, /investigar N); de dia /votar N
 /lugares — (admin; só se estiver ligado) Adivinha o Lugar: cada um recebe um lugar secreto no privado e descreve sem dizer o nome; quem adivinhar mais, vence
+/desenho — (admin) Desenhe e Adivinhe: na sua vez, o bot manda uma palavra no seu privado; você desenha e manda a imagem pro bot no privado, ele posta no grupo e quem acertar primeiro pontua
 /ligarjogo e /desligarjogo [quiz|cidadedorme|lugares] — (admin) liga ou desliga um jogo (os três vêm ligados)
-/entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
+/entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares/desenho) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
 
 *Zoeira*
 /lentinho — sorteia quem mais rebolou lentinho pros cria (entre os mais ativos do dia)
