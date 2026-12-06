@@ -384,9 +384,58 @@ async function banirDoGrupo(sock, chatId, d) {
   lembrarEnviado(await sock.sendMessage(chatId, { text: partes.join('\n\n'), mentions: [...banidos, ...falhas, ...ausentes, d.por] }));
 }
 
+// /fechar @fulano (dono): fecha o grupo e tira o admin de todos menos dos marcados; a lista fica salva pra /abrir devolver
+const numId = (x) => String(x).split('@')[0].split(':')[0];
+async function trancarGrupo(sock, chatId, manterIds) {
+  try {
+    const meta = await sock.groupMetadata(chatId);
+    const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map(numId));
+    const manter = new Set();
+    for (const id of manterIds) for (const f of await participanteDe(sock, chatId, id)) manter.add(numId(f));
+    const ehManter = (p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)));
+    if (!meta.participants.some((p) => p.admin && ehManter(p))) { // sem nenhum admin marcado, ninguém conseguiria abrir depois
+      lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Marque um *admin* do grupo (o que vai continuar falando). Não fechei nada.' }));
+      return;
+    }
+    const alvos = meta.participants.filter((p) => p.admin === 'admin' && !eu.has(numId(p.id))
+      && ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)))).map((p) => p.id);
+    if (!meta.announce) await sock.groupSettingUpdate(chatId, 'announcement');
+    if (!alvos.length) return;
+    store.data.trancados = store.data.trancados || {};
+    store.data.trancados[chatId] = [...new Set([...(store.data.trancados[chatId] || []), ...alvos])]; // salva antes, pra não perder se cair
+    store.salvarAgora();
+    const res = await sock.groupParticipantsUpdate(chatId, alvos, 'demote');
+    const falhou = (res || []).filter((r) => String(r.status) !== '200').map((r) => r.jid);
+    if (falhou.length) {
+      store.data.trancados[chatId] = store.data.trancados[chatId].filter((id) => !falhou.some((f) => numId(f) === numId(id)));
+      store.salvarAgora();
+    }
+    console.log(`[trancar] ${chatId}: ${alvos.length - falhou.length} admin(s) rebaixado(s), ${falhou.length} falha(s)`);
+  } catch (e) {
+    console.error('Não consegui trancar o grupo:', e.message);
+    lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Não consegui fechar tirando os admins. O bot precisa ser admin do grupo.' }));
+  }
+}
+
+// devolve o admin de quem foi rebaixado pelo /fechar @fulano (chamado pelo /abrir)
+async function devolverAdmins(sock, chatId) {
+  const lista = (store.data.trancados || {})[chatId];
+  if (!lista || !lista.length) return;
+  try {
+    await sock.groupParticipantsUpdate(chatId, lista, 'promote');
+    delete store.data.trancados[chatId];
+    store.salvarAgora();
+    console.log(`[trancar] ${chatId}: ${lista.length} admin(s) devolvido(s)`);
+  } catch (e) {
+    console.error('Não consegui devolver os admins:', e.message);
+    lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Não consegui devolver o admin de todo mundo agora. Tente /abrir de novo.' }));
+  }
+}
+
 // /fechar e /abrir (comandos de admin): muda a configuração do grupo e avisa o resultado
 async function mudarGrupoManual(sock, chatId, acao, silencioso = false) {
   const fechar = acao === 'fechar';
+  if (!fechar) await devolverAdmins(sock, chatId);
   try {
     const meta = await sock.groupMetadata(chatId);
     if (!!meta.announce === fechar) {
@@ -420,6 +469,7 @@ async function enviarLote(sock, respostas) {
       if (r.espera) await dormir(r.espera); // pausa entre mensagens seguidas
       if (r.grupo) { await mudarGrupo(sock, r.chatId, r.grupo, estadoGrupo); continue; }
       if (r.castigo) { await aplicarCastigo(sock, r.chatId, r.castigo); continue; }
+      if (r.trancar) { await trancarGrupo(sock, r.chatId, r.trancar.manter); continue; }
       if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual, !!r.silencioso); continue; }
       if (r.banir) { await banirDoGrupo(sock, r.chatId, r.banir); continue; }
       if (r.apagar) { // apaga a mensagem do admin (precisa ser admin do grupo)
@@ -691,7 +741,7 @@ async function processar(sock, m) {
   }
   // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
   let formasAutor = null;
-  if (comando && /^\S{1}(desativar|ativar|ligarjogo|desligarjogo)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}(desativar|ativar|ligarjogo|desligarjogo|fechar|abrir)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
   }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)

@@ -483,6 +483,13 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true })), /Só o dono/, 'LID sozinho não basta');
   assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true, formasAutor: [LID, DONO] })), /Desativado pelo dono: Quiz/, 'LID com o número do dono nas formas vale');
   diz(DONO, '/ativar quiz');
+  // /fechar @fulano: só o dono tranca (tira admin de todos menos do marcado); /abrir o dono faz mesmo sem ser admin
+  assert.match(txt(diz(ADMIN, '/fechar @x', { mentions: [id(5)] })), /Só o dono/);
+  assert.ok(diz(ADMIN, '/fechar').some((r) => r.grupoManual === 'fechar' && !r.trancar), 'fechar sem marcar continua igual');
+  const tr = diz(DONO, '/fechar @x', { mentions: [id(5)] });
+  assert.ok(tr.some((r) => r.trancar && r.trancar.manter[0] === id(5)), 'dono tranca marcando quem fica');
+  assert.ok(diz(DONO, '/abrir', { isAdmin: false }).some((r) => r.grupoManual === 'abrir'), 'dono abre mesmo rebaixado');
+  assert.match(txt(diz(id(9), '/abrir', { isAdmin: false })), /Só admin/);
   // sem donos configurados, ninguém usa
   const sem = new Bot(new Store(null), { rng: () => 0.5 });
   assert.match(sem.handle({ chatId: CHAT, senderId: DONO, senderName: 'x', text: '/desativar quiz', isAdmin: true }).map((r) => r.text).join(''), /Só o dono/);
