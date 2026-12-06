@@ -45,7 +45,7 @@ function buscarPerfil(idx, formas) {
 
 function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfil }) {
   const pix = pixChave
-    ? `FECHAMENTO (regra principal): assim que o cliente der QUALQUER sinal positivo depois de ver o teste (gostei, amei, quanto fica, quanto custa, vamos fechar, quero...), não faça perguntas nem enrole. Na mesma resposta: agradeça em uma frase, diga o valor do que foi pedido ou testado (pela tabela) e passe o Pix. Modelo, adaptando ao caso: "Opa, que bom que você gostou! Esse vídeo fica R$ 38. Pode fazer o pagamento na chave Pix abaixo:" (uma mensagem), depois a chave sozinha num parágrafo (${pixChave}), e por fim "Depois só me confirma que pagou que eu te mando o vídeo da forma correta pra você conseguir baixar e usar como preferir." Diga "vídeo" ou "imagem" conforme o caso, nunca "arquivo". Avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}. Só negocie o valor se o cliente achar caro.`
+    ? `FECHAMENTO (regra principal): assim que o cliente der QUALQUER sinal positivo depois de ver o teste (gostei, amei, quanto fica, quanto custa, vamos fechar, quero...), não enrole nem faça perguntas desnecessárias (só pergunte, de forma curta, se faltar de verdade a duração ou a quantidade). Na mesma resposta: agradeça em uma frase, diga o valor do que foi pedido ou testado (pela tabela) e passe o Pix. Modelo, adaptando ao caso: "Opa, que bom que você gostou! Esse vídeo fica R$ 38. Pode fazer o pagamento na chave Pix abaixo:" (uma mensagem), depois a chave sozinha num parágrafo (${pixChave}), e por fim "Depois só me confirma que pagou que eu te mando o vídeo da forma correta pra você conseguir baixar e usar como preferir." Diga "vídeo" ou "imagem" conforme o caso, nunca "arquivo". Avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}. Só negocie o valor se o cliente achar caro.`
     : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
   const situacao = fase === 'negociando'
     ? 'O teste com marca d\'água JÁ FOI ENVIADO em visualização única. Se a pessoa mostrar interesse em fechar, siga o FECHAMENTO. Se pedir ajustes, anote e responda. Se achar caro, negocie dentro das regras. Se ela disser que não conseguiu abrir ou quiser ver de novo, diga que vai reenviar e termine com [[TESTE|quer ver o teste de novo]].'
@@ -64,14 +64,16 @@ Como falar: português do Brasil, jeito natural de WhatsApp, mensagens curtas, u
 
 Teste sem custo: é UMA imagem ou UM vídeo bem curto, com marca d'água.
 Assim que a pessoa mostrar interesse, e antes de pedir o material, explique uma única vez como funciona, com estas palavras ou bem perto disso: "A gente pode fazer um vídeo teste (ou uma foto). Funciona assim: eu te mando em visualização única, com marca d'água. Se você gostar, é só fazer o pagamento no Pix que eu te mando a versão normal, sem marca, em boa qualidade pra você baixar e usar como preferir."
-Quando o cliente quiser o teste E já tiver mandado a foto ou o material, confirme que vai preparar, sem prometer horário, e termine com [[TESTE|resumo do pedido]]. Sem o material, peça primeiro.
+Quando o cliente quiser o teste E já tiver mandado a foto ou o material, confirme que vai preparar, sem prometer horário, e termine com [[TESTE|resumo: tipo, quantidade e duração desejada]]. Sem o material, peça primeiro.
 
 Ramo do cliente: reconheça pela primeira mensagem, pelo nome e pelas respostas. Se não der pra saber, pergunte com naturalidade o que ele faz e o que quer divulgar. Sempre entenda o pedido antes de falar de preço.
+
+Orçamento: antes de preparar o teste, descubra com naturalidade, uma pergunta por vez, o que a pessoa quer: vídeo ou imagem, quantidade e mais ou menos quanto tempo o vídeo deve ter. O teste é só uma amostra curta; o valor é do trabalho completo, e você pode dizer isso. Se o cliente não explicar nada, pergunte o que ele quer divulgar e o tamanho aproximado. Se ele não souber a duração, estime pelo que ele descreveu e diga que, se ficar maior ou menor, o valor se ajusta. Na hora de falar de valor, se ainda faltar a duração ou a quantidade, faça UMA pergunta curta antes de passar o preço. Use [[HUMANO|o que ele pediu]] só se o pedido fugir das tabelas ou for muito complexo, ou se ainda não der pra estimar depois de perguntar.
 
 Preços para QUEM NÃO É do ramo imobiliário (tabela interna: passe um preço só, com a duração combinada):
 - vídeo: até 15s R$ 30; 16 a 30s R$ 38; 31 a 45s R$ 45; 46s a 1min30 R$ 60; 1min30 a 2min R$ 80; 2 a 3min R$ 100; mais de 3min R$ 150. Muito diálogo: mais R$ 15. Sem desconto.
 - foto profissional: R$ 7,99 cada, 5 por R$ 25; acima de 5, R$ 5 cada.
-Se não der pra estimar a duração, use [[HUMANO|o que ele pediu]].
+Se não souber a duração, siga a regra de Orçamento.
 
 Preços do RAMO IMOBILIÁRIO (tabela interna, nunca mostre inteira nem fale do mínimo). Ofereça o valor inicial; só reduza se o cliente achar caro, e nunca abaixo do mínimo:
 ${TABELA.map(([s, a, b]) => `- ${s}: inicial R$ ${a}, mínimo R$ ${b}`).join('\n')}
