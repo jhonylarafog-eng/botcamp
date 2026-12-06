@@ -406,6 +406,7 @@ function criarVendas(opcoes = {}) {
       chat = chatDe(jid);
       Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: P.buscarPerfil(contatos, [jid, key?.remoteJid, key?.remoteJidAlt, key?.senderPn]), historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
       anotar(chat, 'assistant', c.texto);
+      if (chat.perfil && !chat.perfil.mensagem) chat.perfil.mensagem = c.texto.slice(0, 1500);
       salvar();
       log.log(`[vendas] contato registrado: ${jid.split('@')[0]}${chat.perfil ? ' (' + chat.perfil.nome + ')' : ''}`);
       return;
@@ -514,7 +515,7 @@ function criarVendas(opcoes = {}) {
       if (perfilCad) {
         const novo = chatDe(jid);
         Object.assign(novo, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: perfilCad,
-          historico: [{ role: 'user', content: '[conversa iniciada por você]' }, { role: 'assistant', content: '[o dono já mandou a mensagem de apresentação]' }] });
+          historico: [{ role: 'user', content: '[conversa iniciada por você]' }, { role: 'assistant', content: perfilCad.mensagem || `[o dono já mandou a mensagem de apresentação personalizada${perfilCad.oferta ? ', oferecendo: ' + perfilCad.oferta : ''}${perfilCad.tipo ? ' (' + perfilCad.tipo + ')' : ''}]` }] });
         for (const f of [m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn, m.key.senderLid].filter(ehPrivado)) { estado.apelidos = estado.apelidos || {}; estado.apelidos[f] = jid; }
         salvar();
       }

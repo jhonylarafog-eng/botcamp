@@ -30,7 +30,7 @@ function indexarContatos(obj) {
   const idx = {};
   for (const [num, c] of Object.entries(obj || {})) {
     const k = chaveNumero(num);
-    if (k && c && c.nome) idx[k] = { nome: c.nome, tipo: c.tipo || '', oferta: c.oferta || '', imobiliario: c.imobiliario !== undefined ? !!c.imobiliario : IMOBILIARIO.test(c.tipo || '') };
+    if (k && c && c.nome) idx[k] = { mensagem: String(c.mensagem || '').slice(0, 1500), nome: c.nome, tipo: c.tipo || '', oferta: c.oferta || '', imobiliario: c.imobiliario !== undefined ? !!c.imobiliario : IMOBILIARIO.test(c.tipo || '') };
   }
   return idx;
 }

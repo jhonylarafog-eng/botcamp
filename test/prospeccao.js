@@ -8,12 +8,12 @@ const { criarVendas } = require('../src/vendas/vendas');
 const esperar = () => new Promise((r) => setTimeout(r, 40));
 const jogo = { on: false };
 function montar(respostas, envExtra = {}) {
-  const sistemas = [];
+  const sistemas = []; const pedidos = [];
   const rel = { t: new Date('2026-12-03T13:00:00Z').getTime() };
   const enviadas = []; const avisos = [];
   const fetch = async (url, o) => {
     if (url.includes('telegram')) { avisos.push(JSON.parse(o.body).text); return { ok: true }; }
-    sistemas.push(JSON.parse(o.body).system);
+    sistemas.push(JSON.parse(o.body).system); pedidos.push(JSON.parse(o.body).messages);
     return { ok: true, json: async () => ({ content: [{ type: 'text', text: respostas.shift() || 'ok' }] }) };
   };
   const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
@@ -26,7 +26,7 @@ function montar(respostas, envExtra = {}) {
   const cliente = async (t, j, e) => { await msg(false, { conversation: t }, j, e); await esperar(); };
   const midia = async () => { await msg(true, { imageMessage: {} }); await esperar(); };
   const unica = async () => { await v.receber(sock, { key: { remoteJid: '5545999990000@s.whatsapp.net', fromMe: true, id: 'm' + ++n, isViewOnce: true } }); await esperar(); };
-  return { v, rel, enviadas, avisos, sistemas, msg, dono, cliente, midia, unica };
+  return { v, rel, enviadas, avisos, sistemas, pedidos, msg, dono, cliente, midia, unica };
 }
 const OI = 'Oi! Posso fazer um teste sem custo?';
 
@@ -102,6 +102,11 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   a = montar(['Oi! Explico o teste.'], { VENDAS_CONTATOS: CT });
   await a.cliente('bom dia', '98765@lid', { senderPn: '5545991440115@s.whatsapp.net' });
   assert.strictEqual(a.enviadas.length, 1); assert.ok(a.sistemas[0].includes('Padaria Pão Quente'));
+  assert.ok(JSON.stringify(a.pedidos[0]).includes('fotos dos pães viram vídeo')); // sem o texto, ele sabe pelo menos o que foi oferecido
+  const CT2 = JSON.stringify({ '5545991440115': { nome: 'Padaria Pão Quente', tipo: 'padaria', oferta: 'x', mensagem: 'Oi Maria, vi sua padaria e tenho uma ideia de vídeo pra vocês' } });
+  a = montar(['Oi!'], { VENDAS_CONTATOS: CT2 });
+  await a.cliente('bom dia', '98765@lid', { senderPn: '5545991440115@s.whatsapp.net' });
+  assert.ok(JSON.stringify(a.pedidos[0]).includes('Oi Maria, vi sua padaria')); // com o texto, ele usa o texto exato
   a = montar(['x'], { VENDAS_CONTATOS: CT }); await a.cliente('bom dia', '55459000000@s.whatsapp.net');
   assert.strictEqual(a.enviadas.length, 0); // desconhecido continua ignorado
 
