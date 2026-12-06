@@ -414,8 +414,9 @@ async function trancarGrupo(sock, chatId, manterIds) {
       lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Marque um *admin* do grupo (o que vai continuar falando). Não fechei nada.' }));
       return;
     }
+    const outrosBots = new Set((store.data.ignorados || []).map(String)); // bots marcados com /ignorarbot: continuam admin (precisam abrir o grupo depois)
     const alvos = meta.participants.filter((p) => p.admin === 'admin' && !eu.has(numId(p.id))
-      && ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)))).map((p) => p.id);
+      && ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)) || outrosBots.has(numId(f)))).map((p) => p.id);
     if (!meta.announce) await sock.groupSettingUpdate(chatId, 'announcement');
     if (!alvos.length) return;
     store.data.trancados = store.data.trancados || {};
@@ -434,9 +435,11 @@ async function trancarGrupo(sock, chatId, manterIds) {
 }
 
 // devolve o admin de quem foi rebaixado pelo /fechar @fulano (chamado pelo /abrir)
+const devolvendo = new Set();
 async function devolverAdmins(sock, chatId) {
   const lista = (store.data.trancados || {})[chatId];
-  if (!lista || !lista.length) return;
+  if (!lista || !lista.length || devolvendo.has(chatId)) return;
+  devolvendo.add(chatId);
   try {
     const faltou = await mudarAdmins(sock, chatId, lista, 'promote');
     if (faltou.length) { // o que não voltou continua na lista, pra um novo /abrir tentar de novo
@@ -450,6 +453,8 @@ async function devolverAdmins(sock, chatId) {
   } catch (e) {
     console.error('Não consegui devolver os admins:', e.message);
     lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Não consegui devolver o admin de todo mundo agora. Tente /abrir de novo.' }));
+  } finally {
+    devolvendo.delete(chatId);
   }
 }
 
@@ -864,7 +869,16 @@ async function conectar() {
     return meta;
   };
   sock.ev.on('group-participants.update', (ev) => cacheGrupos.delete(ev.id));
-  sock.ev.on('groups.update', (lista) => { for (const g of lista || []) if (g.id) cacheGrupos.delete(g.id); });
+  sock.ev.on('groups.update', (lista) => {
+    for (const g of lista || []) {
+      if (!g.id) continue;
+      cacheGrupos.delete(g.id);
+      // o grupo foi aberto (por qualquer um: /abrir, manualmente, outro bot): devolve o admin de quem o /fechar rebaixou
+      if (g.announce === false && ((store.data.trancados || {})[g.id] || []).length) {
+        devolverAdmins(sock, g.id).catch((e) => console.error('[trancar] erro ao devolver:', e.message));
+      }
+    }
+  });
   // toda mensagem enviada (por qualquer parte do bot) fica guardada para eventual reenvio
   const enviarOriginal = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...args) => {
@@ -909,6 +923,12 @@ async function conectar() {
       versaoBoa = versaoAtual;
       versaoIdx = 0;
       console.log('✅ Conectado ao WhatsApp.');
+      // se algum grupo foi aberto enquanto o bot estava fora, devolve o admin de quem o /fechar rebaixou
+      setTimeout(async () => {
+        for (const gid of Object.keys(store.data.trancados || {})) {
+          try { if (!(await sock.groupMetadata(gid)).announce) await devolverAdmins(sock, gid); } catch (e) { /* tenta na próxima conexão */ }
+        }
+      }, 8000);
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
       dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
       if (!jogosRearmados) { jogosRearmados = true; bot.jogos.rearmar(); } // retoma os prazos de jogos que estavam rolando
