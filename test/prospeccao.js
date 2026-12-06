@@ -71,7 +71,7 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   await a.dono(OI); await a.cliente('quero'); await a.cliente('segue a foto'); await a.unica(); await a.dono('opa, a foto tá pronta');
   await a.cliente('gostei, quanto fica?');
   assert.ok(a.sistemas[a.sistemas.length - 1].includes('FECHAMENTO') && a.enviadas.includes('chave-pix'));
-  assert.ok(a.sistemas[a.sistemas.length - 1].includes('Orçamento:') && a.sistemas[a.sistemas.length - 1].includes('quantidade e duração') && a.sistemas[a.sistemas.length - 1].includes('Duração padrão'));
+  assert.ok(a.sistemas[a.sistemas.length - 1].includes('Orçamento:') && a.sistemas[a.sistemas.length - 1].includes('quantidade e duração') && a.sistemas[a.sistemas.length - 1].includes('Duração padrão') && a.sistemas[a.sistemas.length - 1].includes('inclusive só um cumprimento'));
   const chamadas = a.sistemas.length;
   await a.msg(false, { imageMessage: {} }); await esperar();
   assert.strictEqual(a.sistemas.length, chamadas); // comprovante tratado sem consultar a IA
