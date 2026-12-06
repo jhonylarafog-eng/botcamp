@@ -154,7 +154,7 @@ function criarVendas(opcoes = {}) {
 
   const prospec = String(env.VENDAS_MODO || '').toLowerCase() === 'prospeccao';
   let contatos = {};
-  try { contatos = P.indexarContatos(JSON.parse(env.VENDAS_CONTATOS || '{}')); } catch (e) { log.error('[vendas] VENDAS_CONTATOS inválido:', e.message); }
+  try { contatos = P.indexarContatos(JSON.parse(env.VENDAS_CONTATOS || '{}'), JSON.parse(env.VENDAS_MENSAGENS || '{}')); } catch (e) { log.error('[vendas] VENDAS_CONTATOS inválido:', e.message); }
   const pixAvisoMs = Number(env.VENDAS_PIX_AVISO_HORAS || 2) * 3_600_000;
   const arquivo = path.join(dataDir, 'vendas.json');
   let estado = { chats: {}, dia: '', totalDia: 0 };
@@ -514,8 +514,8 @@ function criarVendas(opcoes = {}) {
       const perfilCad = P.buscarPerfil(contatos, [jid, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn]);
       if (perfilCad) {
         const novo = chatDe(jid);
-        Object.assign(novo, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: perfilCad,
-          historico: [{ role: 'user', content: '[conversa iniciada por você]' }, { role: 'assistant', content: perfilCad.mensagem || `[o dono já mandou a mensagem de apresentação personalizada${perfilCad.oferta ? ', oferecendo: ' + perfilCad.oferta : ''}${perfilCad.tipo ? ' (' + perfilCad.tipo + ')' : ''}]` }] });
+        Object.assign(novo, { prospec: true, fase: perfilCad.encerrado ? 'encerrado' : 'conversa', pausado: false, motivo: '', respondeu: false, perfil: perfilCad,
+          historico: [{ role: 'user', content: '[conversa iniciada por você]' }, { role: 'assistant', content: (perfilCad.mensagem || `[o dono já mandou a mensagem de apresentação personalizada${perfilCad.oferta ? ', oferecendo: ' + perfilCad.oferta : ''}${perfilCad.tipo ? ' (' + perfilCad.tipo + ')' : ''}]`) + (perfilCad.resposta ? `\n[Depois disso a empresa respondeu, e você ainda não tinha retornado: ${perfilCad.resposta}]` : '') }] });
         for (const f of [m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn, m.key.senderLid].filter(ehPrivado)) { estado.apelidos = estado.apelidos || {}; estado.apelidos[f] = jid; }
         salvar();
       }

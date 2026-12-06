@@ -107,6 +107,13 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   a = montar(['Oi!'], { VENDAS_CONTATOS: CT2 });
   await a.cliente('bom dia', '98765@lid', { senderPn: '5545991440115@s.whatsapp.net' });
   assert.ok(JSON.stringify(a.pedidos[0]).includes('Oi Maria, vi sua padaria')); // com o texto, ele usa o texto exato
+  const MS = JSON.stringify({ 'padaria': { m: 'Oi, vi sua padaria', r: 'Oi, aqui é o robô da padaria' }, 'nuon': { m: 'texto nuon', x: true } });
+  a = montar(['Oi!'], { VENDAS_CONTATOS: CT, VENDAS_MENSAGENS: MS });
+  await a.cliente('bom dia', '5545991440115@s.whatsapp.net');
+  assert.ok(JSON.stringify(a.pedidos[0]).includes('Oi, vi sua padaria') && JSON.stringify(a.pedidos[0]).includes('robô da padaria'));
+  a = montar(['Oi!'], { VENDAS_CONTATOS: CT, VENDAS_MENSAGENS: MS });
+  await a.cliente('oi', '554599461646@s.whatsapp.net');
+  assert.strictEqual(a.enviadas.length, 0); // já tinha recusado: não fala mais
   a = montar(['x'], { VENDAS_CONTATOS: CT }); await a.cliente('bom dia', '55459000000@s.whatsapp.net');
   assert.strictEqual(a.enviadas.length, 0); // desconhecido continua ignorado
 

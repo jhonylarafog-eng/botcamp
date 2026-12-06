@@ -26,11 +26,22 @@ const chaveNumero = (n) => {
   return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : '';
 };
 const IMOBILIARIO = /im[oó]ve|imobili|corret|construt|incorporad|lotead|propriet/i;
-function indexarContatos(obj) {
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// extras: { "parte do nome (ou várias separadas por |)": { m: mensagem que o dono mandou, r: o que a empresa já respondeu, x: true = já recusou } }
+function indexarContatos(obj, extras) {
   const idx = {};
   for (const [num, c] of Object.entries(obj || {})) {
     const k = chaveNumero(num);
     if (k && c && c.nome) idx[k] = { mensagem: String(c.mensagem || '').slice(0, 1500), nome: c.nome, tipo: c.tipo || '', oferta: c.oferta || '', imobiliario: c.imobiliario !== undefined ? !!c.imobiliario : IMOBILIARIO.test(c.tipo || '') };
+  }
+  for (const [chaves, e] of Object.entries(extras || {})) {
+    const alvos = chaves.split('|').map(semAcento).filter(Boolean);
+    const achado = Object.values(idx).filter((p) => alvos.some((a) => semAcento(p.nome).includes(a)));
+    for (const p of achado) {
+      if (e.m) p.mensagem = String(e.m).slice(0, 1500);
+      if (e.r) p.resposta = String(e.r).slice(0, 600);
+      if (e.x) p.encerrado = true;
+    }
   }
   return idx;
 }
