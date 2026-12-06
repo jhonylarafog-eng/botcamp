@@ -39,10 +39,12 @@ if (!ADMIN_KEY) {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const store = new Store(path.join(DATA_DIR, 'campeonatos.json'));
 const PROTEGIDOS = (process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
-const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS });
-// grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
+const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS, donos: DONOS });
+// grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
+const { deveProcessar, jaVista, recente } = require('./entrada');
+const mensagensVistas = new Set();
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 
 // A biblioteca de criptografia (libsignal) despeja objetos de sessão — com chaves — nos logs a cada renovação.
@@ -415,6 +417,7 @@ async function enviarLote(sock, respostas) {
   const chatId = respostas[0]?.chatId;
   try {
     for (const r of respostas) {
+      if (r.espera) await dormir(r.espera); // pausa entre mensagens seguidas
       if (r.grupo) { await mudarGrupo(sock, r.chatId, r.grupo, estadoGrupo); continue; }
       if (r.castigo) { await aplicarCastigo(sock, r.chatId, r.castigo); continue; }
       if (r.grupoManual) { await mudarGrupoManual(sock, r.chatId, r.grupoManual, !!r.silencioso); continue; }
@@ -459,7 +462,10 @@ async function enviarLote(sock, respostas) {
         } catch (e) { /* sem a lista, segue só com as marcações que já tem */ }
       }
       let res;
-      if (r.video) {
+      if (r.imagem) {
+        res = await sock.sendMessage(r.chatId, { image: r.imagem.buffer, caption: r.text, mentions: r.mentions, mimetype: r.imagem.mimetype });
+        await new Promise((ok) => setTimeout(ok, 1000));
+      } else if (r.video) {
         const buffer = fs.readFileSync(r.video.arquivo);
         res = await sock.sendMessage(r.chatId, { video: buffer, caption: r.text, mentions: r.mentions, mimetype: 'video/mp4' });
         await new Promise((ok) => setTimeout(ok, 1500)); // um de cada vez, sem atropelar
@@ -583,6 +589,23 @@ async function processar(sock, m) {
             return;
           }
         }
+        // jogo do desenho: a imagem que o desenhista manda aqui vai pro grupo (sem dizer quem fez)
+        const imgMsg = desembrulhar(m.message).imageMessage;
+        if (imgMsg) {
+          const jogoId = bot.jogos.aguardandoDesenho(tentativas);
+          if (jogoId) {
+            try {
+              const buffer = await downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+              const rs = bot.jogos.desenhoRecebido(jogoId, { buffer, mimetype: imgMsg.mimetype || 'image/jpeg' });
+              for (const r of rs) if (r.privadoPara) r.destino = chatId;
+              await enviarRespostas(sock, rs);
+            } catch (e) {
+              console.error('[desenho] erro ao receber a imagem:', e.message);
+              lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Não consegui baixar a sua imagem. Tente mandar de novo (pode ser como foto, não como arquivo).' }));
+            }
+            return;
+          }
+        }
         if (tentativas.some((t) => bot.jogos.estaJogando(t.chatId, t.formas))) return; // jogando: atendente fica fora
       }
     } catch (e) {
@@ -666,8 +689,20 @@ async function processar(sock, m) {
       formas[String(id).split('@')[0].split(':')[0]] = await participanteDe(sock, chatId, id);
     }
   }
+  // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
+  let membros = null;
+  if (comando && /^\S{1}(completar|preencher|preencherboot)(\s|$)/i.test(semAcento)) {
+    try {
+      const meta = await sock.groupMetadata(chatId);
+      const lim = (x) => String(x || '').split('@')[0].split(':')[0];
+      const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map(lim));
+      membros = meta.participants
+        .filter((p) => ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => eu.has(lim(f))))
+        .map((p) => ({ id: p.id, formas: [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean) }));
+    } catch (e) { membros = []; }
+  }
   const respostas = bot.handle({
-    chatId, senderId, senderName: m.pushName, text, isAdmin,
+    chatId, senderId, senderName: m.pushName, text, isAdmin, membros,
     id: m.key.id, chave: m.key, temImagem, mentions, quoted, video, videoErro, formas,
   });
   await enviarRespostas(sock, respostas);
@@ -724,8 +759,16 @@ async function conectar() {
   versaoAtual = version;
   console.log(`Versão do WhatsApp Web usada: ${version.join('.')} (opção ${(versaoIdx % versoes.length) + 1} de ${versoes.length})`);
 
+  // cache dos dados dos grupos: sem isso, TODA mensagem enviada num grupo pede os dados do grupo ao WhatsApp,
+  // e o WhatsApp responde "rate-overlimit" (429) quando o bot manda várias mensagens seguidas
+  const cacheGrupos = new Map(); // chatId -> { meta, em }
+  const VALE_GRUPO = 5 * 60 * 1000;
   const sock = makeWASocket({
     version,
+    cachedGroupMetadata: async (jid) => {
+      const c = cacheGrupos.get(jid);
+      return c && Date.now() - c.em < VALE_GRUPO ? c.meta : undefined;
+    },
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
     msgRetryCounterCache,
     logger,
@@ -735,6 +778,17 @@ async function conectar() {
     syncFullHistory: false,
     getMessage: async (key) => conteudos.get(key.id),
   });
+  // as consultas do próprio bot (groupMetadata) também usam o cache; mudou o grupo = esquece
+  const metaOriginal = sock.groupMetadata.bind(sock);
+  sock.groupMetadata = async (jid) => {
+    const c = cacheGrupos.get(jid);
+    if (c && Date.now() - c.em < VALE_GRUPO) return c.meta;
+    const meta = await metaOriginal(jid);
+    cacheGrupos.set(jid, { meta, em: Date.now() });
+    return meta;
+  };
+  sock.ev.on('group-participants.update', (ev) => cacheGrupos.delete(ev.id));
+  sock.ev.on('groups.update', (lista) => { for (const g of lista || []) if (g.id) cacheGrupos.delete(g.id); });
   // toda mensagem enviada (por qualquer parte do bot) fica guardada para eventual reenvio
   const enviarOriginal = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...args) => {
@@ -819,16 +873,21 @@ async function conectar() {
   });
 
   sock.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify') return;
+    // diagnóstico: mostra que chegou mensagem (e se veio sem conteúdo = não conseguiu abrir a criptografia)
+    for (const m of messages) {
+      console.log(`[rx] ${type} ${String(m.key?.remoteJid || '').slice(0, 14)} ${m.key?.fromMe ? 'eu' : 'outro'} ${m.message ? Object.keys(m.message)[0] : m.messageStubType ? 'aviso-' + m.messageStubType : 'SEM-CONTEUDO'}`);
+    }
     for (const m of messages) {
       // aviso do próprio grupo: "fulano adicionou você" / "fulano criou o grupo" (descobre quem adicionou o bot)
-      if (m.messageStubType && m.key?.remoteJid?.endsWith('@g.us') && [20, 27, 31].includes(Number(m.messageStubType))) {
+      if ((type === 'notify' || recente(m)) && m.messageStubType && m.key?.remoteJid?.endsWith('@g.us') && [20, 27, 31].includes(Number(m.messageStubType))) {
         const params = (m.messageStubParameters || []).join(' ');
         const eu = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split('@')[0].split(':')[0]);
         if (Number(m.messageStubType) === 20 || eu.some((n) => params.includes(n))) {
           entradaNoGrupo(sock, m.key.remoteJid, m.participant || m.key.participant || '');
         }
       }
+      // o tipo do lote não vale (ver entrada.js): cada mensagem é avaliada sozinha, e nunca é tratada duas vezes
+      if (!deveProcessar(m, type) || jaVista(mensagensVistas, m)) continue;
       fila = fila.then(() => processar(sock, m)).catch((e) => console.error('Erro na fila:', e));
     }
   });

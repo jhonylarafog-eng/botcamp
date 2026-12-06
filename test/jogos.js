@@ -443,10 +443,128 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   assert.strictEqual(bot2.jogos.ativo('quiz'), true);
 }
 
+// ---------- /desativar e /ativar: só o dono do bot ----------
+{
+  const store = new Store(null);
+  const DONO = '5511988887777@s.whatsapp.net';
+  const bot = new Bot(store, { rng: () => 0.5, donos: ['5511988887777'] });
+  const diz = (quem, texto, extra = {}) => bot.handle({ chatId: CHAT, senderId: quem, senderName: 'x', text: texto, isAdmin: quem === ADMIN || quem === DONO, ...extra });
+  const txt = (rs) => rs.map((r) => r.text).join('\n');
+  // admin comum não desativa; só o dono
+  assert.match(txt(diz(ADMIN, '/desativar cidade dorme')), /Só o dono/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), true);
+  assert.match(txt(diz(DONO, '/desativar cidade dorme')), /Desativado pelo dono: Cidade Dorme/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), false);
+  assert.match(txt(diz(ADMIN, '/cidadedorme')), /desativad/);
+  // o admin não consegue ligar de volta
+  assert.match(txt(diz(ADMIN, '/ligarjogo cidadedorme')), /só ele pode ativar/i);
+  assert.strictEqual(bot.jogos.ativo('cidade'), false);
+  // continua desligado depois de reiniciar o bot
+  assert.strictEqual(new Bot(store, { donos: ['5511988887777'] }).jogos.ativo('cidade'), false);
+  // lugares e quiz também
+  diz(DONO, '/desativar lugares'); diz(DONO, '/desativar quiz');
+  assert.strictEqual(bot.jogos.ativo('lugares'), false);
+  assert.strictEqual(bot.jogos.ativo('quiz'), false);
+  assert.match(txt(diz(ADMIN, '/ligarjogo quiz')), /só ele pode ativar/i);
+  // só o dono ativa de novo
+  assert.match(txt(diz(ADMIN, '/ativar cidade dorme')), /Só o dono/);
+  assert.match(txt(diz(DONO, '/ativar cidade dorme')), /Ativado: Cidade Dorme/);
+  assert.strictEqual(bot.jogos.ativo('cidade'), true);
+  assert.ok(diz(ADMIN, '/cidadedorme').some((r) => r.todos), 'ativado pelo dono: o admin abre o jogo');
+  // desativar encerra o jogo que estiver rolando
+  diz(DONO, '/desativar cidade dorme');
+  assert.strictEqual(bot.jogos.get(CHAT), null, 'jogo em andamento foi encerrado');
+  // depois do /ativar, o admin volta a poder usar o /ligarjogo normal
+  diz(DONO, '/ativar cidade dorme');
+  diz(ADMIN, '/desligarjogo cidadedorme');
+  assert.match(txt(diz(ADMIN, '/ligarjogo cidadedorme')), /Ligado: Cidade Dorme/);
+  // sem donos configurados, ninguém usa
+  const sem = new Bot(new Store(null), { rng: () => 0.5 });
+  assert.match(sem.handle({ chatId: CHAT, senderId: DONO, senderName: 'x', text: '/desativar quiz', isAdmin: true }).map((r) => r.text).join(''), /Só o dono/);
+}
+console.log('✅ /desativar e /ativar (dono): ok');
+
 // ---------- ajuda ----------
 {
   const h = novo();
   assert.match(h.txt(h.diz(id(1), '/ajuda')), /\/cidadedorme/);
+}
+// ---------- 4) DESENHO (tipo Gartic) ----------
+{
+  const { PALAVRAS } = require('../src/desenho_dados');
+  const h = novo();
+  let rs = h.diz(ADMIN, '/desenho');
+  assert.ok(rs[0].todos && /jogo do desenho/.test(rs[0].text), 'abre o lobby do desenho');
+  h.diz(id(1), 'eu'); h.diz(id(2), 'eu');
+  assert.match(h.txt(h.diz(ADMIN, '/iniciarjogo')), /pelo menos 3/);
+  h.diz(id(3), 'eu');
+  rs = h.diz(ADMIN, '/iniciarjogo');
+  const g = h.g();
+  assert.strictEqual(g.tipo, 'desenho');
+  const desenhista = g.ordem[0];
+  const palavra = PALAVRAS[g.palavra];
+  const privs = h.dms(rs);
+  assert.strictEqual(privs.length, 1, 'só quem desenha recebe a palavra');
+  assert.strictEqual(privs[0].privadoPara, desenhista);
+  assert.ok(privs[0].text.includes(palavra.nome));
+  assert.ok(!rs.filter((r) => !r.privadoPara).some((r) => r.text.includes(palavra.nome)), 'o grupo não vê a palavra');
+  // palpite antes do desenho não vale
+  assert.strictEqual(h.diz(id(1) === desenhista ? id(2) : id(1), palavra.nome).length, 0, 'antes da imagem não pontua');
+  // quem não é o desenhista não consegue mandar imagem
+  assert.strictEqual(h.bot.jogos.aguardandoDesenho([{ chatId: CHAT, formas: [id(99)] }]), null);
+  assert.strictEqual(h.bot.jogos.aguardandoDesenho([{ chatId: CHAT, formas: [desenhista] }]), CHAT);
+  // imagem chega: posta no grupo, anônima
+  const img = { buffer: Buffer.from('x'), mimetype: 'image/jpeg' };
+  rs = h.bot.jogos.desenhoRecebido(CHAT, img);
+  const post = rs.find((r) => r.imagem);
+  assert.ok(post && post.chatId === CHAT && !post.text.includes(desenhista.split('@')[0]), 'postou sem dizer quem desenhou');
+  assert.strictEqual(h.g().etapa, 'adivinhando');
+  assert.strictEqual(h.bot.jogos.aguardandoDesenho([{ chatId: CHAT, formas: [desenhista] }]), null, 'segunda imagem não vale');
+  // palpite errado e certo
+  const chute = [id(1), id(2), id(3)].find((x) => x !== desenhista);
+  assert.strictEqual(h.diz(chute, 'bicicleta voadora gigante azul').length, 0);
+  rs = h.diz(chute, palavra.aliases[palavra.aliases.length - 1]);
+  assert.ok(/acertou/.test(h.txt(rs)), 'acertou');
+  assert.strictEqual(h.g().pontos[chute], 1);
+  assert.strictEqual(h.g().pontos[desenhista], 1, 'quem desenhou também ganha');
+  assert.strictEqual(h.g().vez, 1, 'passou pra próxima rodada');
+  assert.strictEqual(h.dms(rs).length, 1, 'novo desenhista recebeu a palavra');
+}
+{
+  // desenhista que fala a palavra no grupo perde a vez
+  const h = novo();
+  h.diz(ADMIN, '/desenho'); [1, 2, 3].forEach((n) => h.diz(id(n), 'eu')); h.diz(ADMIN, '/iniciarjogo');
+  const g = h.g(); const d = g.ordem[0]; const pal = require('../src/desenho_dados').PALAVRAS[g.palavra];
+  h.bot.jogos.desenhoRecebido(CHAT, { buffer: Buffer.from('x'), mimetype: 'image/png' });
+  const rs = h.diz(d, 'é ' + pal.nome);
+  assert.match(h.txt(rs), /falou a palavra/);
+  assert.strictEqual(h.g().pontos[d], undefined);
+}
+{
+  // tempo esgotado sem imagem, e fim de jogo com ranking
+  const h = novo();
+  h.diz(ADMIN, '/desenho'); [1, 2, 3].forEach((n) => h.diz(id(n), 'eu')); h.diz(ADMIN, '/iniciarjogo');
+  let rs = h.vencerUltimo();
+  assert.match(h.txt(rs), /não mandou o desenho a tempo/);
+  rs = h.vencerUltimo(); assert.match(h.txt(rs), /não mandou/);
+  rs = h.vencerUltimo();
+  assert.match(h.txt(rs), /FIM DO DESENHE E ADIVINHE/);
+  assert.ok(!h.g(), 'jogo encerrado');
+}
+{
+  // /pular só pelo desenhista ou admin; /reenviar e /minhapalavra mandam a palavra de novo; desativar
+  const h = novo();
+  h.diz(ADMIN, '/desenho'); [1, 2, 3].forEach((n) => h.diz(id(n), 'eu')); h.diz(ADMIN, '/iniciarjogo');
+  const g = h.g(); const d = g.ordem[0]; const outro = [id(1), id(2), id(3)].find((x) => x !== d);
+  assert.match(h.txt(h.diz(outro, '/pular')), /Só quem está desenhando/);
+  const r1 = h.priv(d, '/minhapalavra');
+  assert.ok(r1 && r1[0].privadoPara === d && r1[0].text.includes(require('../src/desenho_dados').PALAVRAS[g.palavra].nome));
+  const r2 = h.priv(outro, '/reenviar');
+  assert.ok(r2 && /não é a sua vez/.test(r2[0].text), 'quem não desenha não recebe a palavra');
+  assert.match(h.txt(h.diz(ADMIN, '/pular')), /Vez pulada/);
+  h.diz(ADMIN, '/cancelarjogo');
+  h.bot.jogos.definir('desenho', false);
+  assert.match(h.txt(h.diz(ADMIN, '/desenho')), /desativado por enquanto/);
 }
 console.log('\n✅ jogos: ok');
 

@@ -14,7 +14,7 @@ Bot que organiza campeonatos **X1, X2 e X3** em grupos de WhatsApp. O jogo roda 
 6. Fim do jogo: `/placar 3x1` (seu time primeiro) e o adversário confirma com `/confirmar`. Empate: `/placar 2x2 pen 4x3`
 7. Cada jogador registra `/gols N` e `/assist N` da última partida
 
-Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`.
+Rankings: `/ranking` (ELO), `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, `/meudesempenho`, `/historico`.
 
 Admins do grupo (ou quem iniciou o campeonato) podem usar `/comecar`, `/cancelar` e `/forcar`.
 
@@ -116,6 +116,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - `/quiz [N]` (admin): quiz de futebol — o bot pergunta no grupo, o primeiro que escreve a resposta certa ganha 1 ponto. Banco de perguntas em `src/quiz_dados.js`.
 - `/cidadedorme` (admin): abre as inscrições (digitar *eu*), `/iniciarjogo` começa. Cada um recebe o papel no privado (assassino, detetive, médico, cidadão); de noite agem por privado (`/matar N`, `/salvar N`, `/investigar N`), de dia `/votar N`.
 - `/lugares` (admin): Adivinha o Lugar — cada um recebe um lugar secreto no privado e descreve na sua vez sem dizer o nome; quem adivinhar primeiro pontua. Lugares em `src/lugares_dados.js`.
+- `/desenho` (admin): Desenhe e Adivinhe (tipo Gartic) — abre a lista ("eu"), `/iniciarjogo` com 3+ jogadores. Na vez de cada um, o bot manda uma palavra secreta no privado; a pessoa desenha (no celular ou no papel + foto) e **manda a imagem pro bot no privado**; o bot posta no grupo sem dizer quem fez e quem escrever a palavra certa primeiro pontua (quem desenhou também). Quem desenha e fala a palavra no grupo perde a vez. `/minhapalavra` ou `/reenviar` no privado reenviam a palavra. Palavras em `src/desenho_dados.js`; liga/desliga com `/ligarjogo desenho` e `/desativar desenho` (dono).
 - Os três jogos (Quiz, Cidade Dorme e Adivinha o Lugar) vêm **ligados**. Um admin pode desligar ou ligar com `/desligarjogo` e `/ligarjogo` `[quiz|cidadedorme|lugares]`; a escolha fica salva.
 - Ao abrir cada jogo o bot marca todo mundo do grupo (marcação oculta) e explica as regras em poucas linhas.
 - Comuns: `/entrar`, `/sairjogo`, `/pular`, `/apurar` (admin), `/cancelarjogo` (admin). Os prazos são retomados se o bot reiniciar.
@@ -145,6 +146,45 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Ao ligar, o bot escreve no log quantos grupos tem e quais estão autorizados (`[grupos] ...`).
 - Limite do WhatsApp: ninguém consegue impedir que alguém adicione o bot ou o promova a admin; o que o bot faz é ignorar ou sair de grupos que o dono não liberou.
 
+## Jogos rolando e votação
+
+- `/listatimes` e `/listacamp` agora também funcionam **depois que as inscrições fecham**: mostram os jogos da rodada com quem joga (marcado), o estado de cada um (esperando *cria*, criando a sala, jogando com o código da sala, aguardando confirmação, finalizado), os classificados e as reservas.
+- `/votacao` **não abre enquanto houver campeonato rolando** (em configuração, inscrições ou com jogo sem vitória confirmada). Ela só volta a valer depois que o camp termina ou com `/cancelar`.
+
+## Reservas
+
+- `/reserva`: entra na fila de reservas do campeonato. Só vale quando as vagas já encheram (se ainda tem vaga, o bot manda a pessoa entrar de verdade). `/sairreserva` sai da fila e `/reservas` mostra a fila.
+- Quando um admin tira alguém de um time (`/removertime`), **o primeiro reserva entra automaticamente no lugar**, no mesmo time, e também nas partidas que ainda não terminaram. No camp aberto, quem sobrar no sorteio vira reserva e, se alguém sair antes de fechar, o reserva entra. Sem reserva, o time fica com menos gente.
+- `/removertime` agora também funciona com o campeonato em andamento. Um admin que quer sair do próprio time manda `/removertime eu`. O atalho **`/RM`** faz o mesmo: `/RM @fulano` remove outra pessoa e `/RM eu` você sai.
+
+### Marcações no fim do jogo e na lista
+- Quando a vitória é confirmada, o bot mostra os dois times e marca **todo mundo**: quem avança e quem foi eliminado.
+- Em /listatimes e /status, os clubes **já classificados** na fase aparecem com todos os jogadores marcados.
+
+### /preencherboot (preencher o time do outro bot)
+- Admin manda `/preencherboot 3 nome do time` (ou `/preencher boot 3 nome do time`). O bot sorteia 3 pessoas do grupo sem histórico e sem mensagens e escreve no grupo, uma por vez (pausa de 2,5 s), `/at @fulano nome do time`, o comando do outro bot. Quem foi colocado não é sorteado de novo. O bot **fecha o grupo** antes de começar (só admin fala); um admin libera depois com `/abrir`.
+- O bot não enxerga o camp do outro bot: você informa quantas vagas faltam e o nome do time. Se o outro bot ignorar comandos de outro bot, não vai funcionar.
+
+### Voltar pro time depois de sair
+- Quem foi removido do time (por um admin, ou o admin que usou `/removertime eu` / `/RM eu`) volta **digitando o nome do time**: o mesmo ou outro que tenha vaga livre, em qualquer fase do camp (inscrições ou camp rolando). Se o time estiver cheio, o bot avisa e mostra os times com vaga. Quem nunca saiu de um time não entra assim depois que o camp começa.
+- **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu nome do time` pra você). Vale nas inscrições e com o camp rolando. Avisa se o time está cheio ou se a pessoa já está em outro time. Sem o nome do time, devolve a pessoa pro time de onde ela saiu. No camp aberto entra na lista de inscritos. `/adicionar @fulano 3 gols` continua somando estatísticas, como o `/add`.
+
+### Desativar jogos (só o dono)
+- **/desativar cidade dorme**, **/desativar lugares** e **/desativar quiz**: só o dono do bot (número em `DONOS`, ou `PROTEGIDOS` se não houver `DONOS`) usa. O jogo fica desligado em todos os grupos, encerra o que estiver rolando e **continua desligado, inclusive depois de reiniciar**, até o dono usar **/ativar** (ex.: `/ativar cidade dorme`).
+- Enquanto estiver desativado pelo dono, o `/ligarjogo` dos admins não liga de volta.
+
+### Camp com 3 times e /completar
+- No menu "quantos clubes entram" a opção **7 — TRIANGULAR** monta o camp com 3 times (um jogo na 1ª fase e um time folga direto pra final).
+- **/completar** (admin, durante as inscrições): preenche as vagas que faltam (ex.: um time inteiro faltando) sorteando membros do grupo que **não têm histórico de partidas e nunca mandaram mensagem no grupo**, e já começa o camp. Se não houver gente suficiente assim, não completa e avisa. O bot só sabe quem falou a partir do momento em que esta versão entrou no ar.
+
+## Perfil, desempenho e histórico
+
+- `/meuperfil [@fulano]`: ELO, jogos (V/D e aproveitamento), títulos, vices, gols, assistências, sequência atual, melhor sequência de vitórias e maior sequência de derrotas. Sem marcar, mostra o seu; marcando (ou respondendo a mensagem de alguém), mostra o da pessoa.
+- `/meudesempenho [@fulano]`: vitórias, derrotas e aproveitamento **de hoje** (fuso de São Paulo).
+- `/historico`: os 10 últimos campeonatos encerrados do grupo (data, competição, modo e campeões marcados).
+
+- `/confronto @fulano` (ou responda a mensagem da pessoa): seu histórico de partidas **contra** ela: quantas partidas, vitórias de cada um, seu aproveitamento, as 5 últimas e, se houver, quantas jogaram juntos.
+
 ## História de amor (brincadeira)
 
 - `/historiadeamor @fulano` (ou responda a mensagem da pessoa; também vale `/historia`): o bot conta a história de amor de quem mandou com a pessoa marcada e por que ela acabou (a culpa é sempre de quem foi marcado). Se marcar duas pessoas, o casal é formado pelas duas. Cada abertura e cada final só se repetem depois de passar por todos os outros, então sai sempre um diferente. Os textos ficam em `src/historias.js`.
@@ -154,6 +194,10 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - Rankings e listas (`/ranking`, `/trofeus`, `/artilharia`, `/derrotas`, `/duplas`, `/trios`, `/meuperfil`, listas de times) **marcam as pessoas** que aparecem.
 - Quando o camp chega na hora de escolher o time, o bot **abre o grupo** (se estiver fechado) e **marca todo mundo** na mensagem das inscrições.
 - `/embaralhar` e o modo aleatório misturam os jogadores de verdade: nenhum time fica igual ao de antes e o sorteio escolhe a opção que menos repete quem já jogava junto (com 2 times de 3, o mínimo possível é manter 2 duplas).
+
+### Estabilidade
+- **Mensagens no mesmo instante:** o WhatsApp junta mensagens que chegam quase juntas num lote e marca o lote todo com o tipo da primeira. Quando uma mensagem do próprio bot vinha primeiro, as mensagens das pessoas no mesmo lote eram marcadas como "eco" e ignoradas (por isso, quando duas pessoas mandavam o nome do time ou "eu" ao mesmo tempo, só uma contava). Agora cada mensagem é avaliada sozinha (`src/entrada.js`): vale se for recente, e nunca é tratada duas vezes.
+- O bot guarda por 5 minutos os dados de cada grupo (membros/admins) em vez de pedir ao WhatsApp a cada mensagem enviada. Isso evita o erro `rate-overlimit` (429) que travava o bot quando ele mandava várias mensagens seguidas.
 
 ## Modo prospecção
 

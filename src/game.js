@@ -7,7 +7,7 @@ const { norm, acharClube, clubesPorPrefixo } = require('./text');
 const rank = require('./rankings');
 const { Contagem } = require('./contagem');
 const { Puskas } = require('./puskas');
-const { Castigo } = require('./castigo');
+const { Castigo, variantes, usuario } = require('./castigo');
 const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
 const { Punicoes } = require('./punicoes');
@@ -20,8 +20,13 @@ const AJUDA = `⚽ *Bot de Campeonato*
 (admin) /campabertox1 /campabertox2 /campabertox3 — *camp aberto*: ninguém escolhe time, é só digitar *vou jogar*. Quando fechar as vagas o bot sorteia os times, os clubes e os confrontos
 (admin) coloque *aleatorio* no final (ex.: /iniciarcampx3 aleatorio) — todo mundo escolhe um time e, quando encher, o bot embaralha todo mundo e sorteia os confrontos
 Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar. Entrou, não sai mais
-/listacamp — times livres e preenchidos (marca quem está em cada time)
-(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime)
+/listacamp ou /listatimes — times livres e preenchidos (marca quem está em cada time). Depois que o camp fecha, mostra os jogos da rodada: quem joga, a sala e quem já venceu
+(admin) /adicionar @fulano nome do time — coloca alguém no time (também respondendo a mensagem da pessoa; vale com o camp rolando; sem o nome do time, volta pro time de onde saiu)
+Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou outro com vaga), em qualquer fase
+(admin) /removertime @fulano — tira alguém do time (ou responda a mensagem da pessoa com /removertime) · /removertime eu — você mesmo sai do time · atalho: /RM (ex.: /RM @fulano · /RM eu); o primeiro reserva entra no lugar
+/reserva — entra na fila de reservas (quando as vagas encherem); se alguém sair de um time, você entra no lugar dele · /sairreserva · /reservas
+(admin) /completar — preenche as vagas que faltam (ex.: camp de 3 times com 1 faltando) com pessoas do grupo *sem histórico de partidas e que nunca falaram no grupo*, sorteadas, e já começa
+(admin) /preencherboot N nome do time — o bot escreve /at @fulano nome do time no grupo, pra N pessoas sem histórico, fecha o grupo e preenche o time que falta no *outro bot* (libere depois com /abrir)
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
 (admin) /comecar — começa só com os times completos
 (admin) /cancelar — cancela o campeonato
@@ -31,7 +36,7 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
-/votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir)
+/votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir). Não abre com campeonato rolando
 /ban @fulano [motivo] — (admin) tira a pessoa do grupo
 /advertencia @fulano motivo — (admin) advertência por escrito · /advertencias — lista · /removeradvertencia @fulano — tira a última
 
@@ -39,8 +44,9 @@ Depois é só *digitar o nome do time* (bastam as 3 primeiras letras) pra entrar
 /quiz [N] [facil|misto] — (admin) quiz de futebol: o bot pergunta, o primeiro a acertar ganha ponto (padrão: 10 perguntas difíceis)
 /cidadedorme — (admin; só se estiver ligado) abre a Cidade Dorme: *eu* pra entrar, /iniciarjogo pra começar. Papéis e ações da noite no privado (/matar N, /salvar N, /investigar N); de dia /votar N
 /lugares — (admin; só se estiver ligado) Adivinha o Lugar: cada um recebe um lugar secreto no privado e descreve sem dizer o nome; quem adivinhar mais, vence
+/desenho — (admin) Desenhe e Adivinhe: na sua vez, o bot manda uma palavra no seu privado; você desenha e manda a imagem pro bot no privado, ele posta no grupo e quem acertar primeiro pontua
 /ligarjogo e /desligarjogo [quiz|cidadedorme|lugares] — (admin) liga ou desliga um jogo (os três vêm ligados)
-/entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
+/entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares/desenho) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
 
 *Zoeira*
 /lentinho — sorteia quem mais rebolou lentinho pros cria (entre os mais ativos do dia)
@@ -62,7 +68,8 @@ Quem ganhou pode falar *ganhei* ou /vitoria: o bot pergunta aos admins se está 
 
 *Rankings*
 /ranking /trofeus /artilharia
-/derrotas /duplas /trios /meuperfil
+/derrotas /duplas /trios /meuperfil /meudesempenho /historico
+/confronto @fulano — seu histórico de partidas contra a pessoa (jogos, vitórias e derrotas)
 
 *Contagem de gols e assistências*
 Mande o *print* do fim da partida e escreva: _fiz 2 gols, dei 1 assistência_
@@ -91,14 +98,17 @@ const norma = (s) => norm(s).replace(/ /g, '');
 const tag = (id) => `@${id.split('@')[0]}`;
 
 class Bot {
-  constructor(store, { prefix = '/', rng = Math.random, dataDir = null, agora = () => Date.now(), protegidos = [] } = {}) {
+  constructor(store, { prefix = '/', rng = Math.random, dataDir = null, agora = () => Date.now(), protegidos = [], donos = [] } = {}) {
     this.store = store;
     this.prefix = prefix;
     this.rng = rng;
     this.puskas = new Puskas(store, { prefix, dataDir, agora });
     this.castigo = new Castigo(store, { agora, protegidos });
     this.contagem = new Contagem(store, { prefix });
-    this.jogos = new Jogos(store, { rng, agora }); // Quiz, Cidade Dorme, Adivinha o Lugar
+    // dono do bot (DONOS; sem isso, PROTEGIDOS): só ele usa /desativar e /ativar dos jogos
+    const numerosDono = new Set((donos.length ? donos : protegidos).flatMap(variantes).filter(Boolean));
+    const ehDono = (ids) => (ids || []).some((i) => variantes(usuario(i)).some((v) => numerosDono.has(v)));
+    this.jogos = new Jogos(store, { rng, agora, ehDono }); // Quiz, Cidade Dorme, Adivinha o Lugar
     this.historias = new Historias(store, { rng }); // /historiadeamor (brincadeira)
     this.punicoes = new Punicoes(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /ban e advertências
     this.mute = new Mute(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /mutar: apaga tudo que a pessoa mandar
@@ -181,6 +191,7 @@ class Bot {
     if (camp.status === 'andamento') {
       const n = norm(text);
       if (n === 'cria') return this.cria(ctx, camp);
+      if (camp.saidas && this.reentrar(ctx, camp, text)) return;
       // jogador avisando que ganhou: o bot pergunta aos admins
       if (/^(eu |nos )?(ganhei|venci|ganhamos|vencemos|vitoria)( o jogo| a partida| essa)?$/.test(n)) return this.vitoria(ctx, camp, 'eu', true);
     }
@@ -259,6 +270,11 @@ class Bot {
       }
       case 'votacao': case 'enquete': { // admin: enquete no grupo pra escolher o modo do jogo
         if (!msg.isAdmin) return say('Só admin usa isso.');
+        if (camp) { // com campeonato rolando a votação não abre (ela fecha o grupo e atrapalha quem está jogando)
+          const abertos = camp.status === 'andamento' ? this.partidasDaRodada(camp).filter((p) => p.estado !== 'finalizada').length : 0;
+          return say(`🚫 Não dá pra abrir votação agora: tem campeonato rolando${abertos ? ` e ${abertos} jogo(s) sem vitória confirmada` : ''}. ` +
+            `Só depois que o camp terminar (ou um admin usar /cancelar).`);
+        }
         return ctx.push([
           { chatId: msg.chatId, text: '🗳️ *VOTAÇÃO!* Vamos jogar X2 ou X3? Votem na enquete aqui embaixo 👇', mentions: [], todos: true },
           { chatId: msg.chatId, enquete: { nome: 'Vamos jogar X2 ou X3?', opcoes: ['X2', 'X3'] } },
@@ -291,7 +307,13 @@ class Bot {
       }
       case 'listacamp': return this.listaCamp(ctx, camp);
       case 'voujogar': return this.vouJogar(ctx, camp);
-      case 'removertime': return this.removerTime(ctx, camp);
+      case 'removertime': case 'rm': return this.removerTime(ctx, camp, args);
+      case 'preencherboot': return this.preencherBoot(ctx, args);
+      case 'completar': return this.completar(ctx, camp);
+      case 'preencher': return /^boot(\s|$)/i.test(args.trim()) ? this.preencherBoot(ctx, args.trim().replace(/^boot\s*/i, '')) : this.completar(ctx, camp);
+      case 'reserva': return this.entrarReserva(ctx, camp);
+      case 'sairreserva': return this.sairReserva(ctx, camp);
+      case 'reservas': return this.listaReservas(ctx, camp);
       case 'vitoria': return this.vitoria(ctx, camp, args);
       case 'negar': return this.negar(ctx, camp);
       case 'ajuda': case 'comandos': case 'help': case 'menu':
@@ -335,15 +357,32 @@ class Bot {
       case 'derrotas': return this.dizRank(ctx, (m) => rank.derrotas(this.store, msg.chatId, m));
       case 'duplas': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 2, m));
       case 'trios': return this.dizRank(ctx, (m) => rank.combos(this.store, msg.chatId, 3, m));
-      case 'meuperfil': return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, msg.senderId, m));
+      case 'meuperfil': { // sem marcar: o seu; marcando (ou respondendo a mensagem): o da outra pessoa
+        const quem = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || msg.senderId;
+        return this.dizRank(ctx, (m) => rank.perfil(this.store, msg.chatId, quem, m));
+      }
+      case 'meudesempenho': {
+        const quem = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || msg.senderId;
+        return this.dizRank(ctx, (m) => rank.desempenho(this.store, msg.chatId, quem, m));
+      }
+      case 'confronto': { // histórico de partidas entre quem mandou e a pessoa marcada
+        const outro = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+        if (!outro) return say('Marque a pessoa: /confronto @fulano (ou responda a mensagem dela).');
+        if (tag(outro) === tag(msg.senderId)) return say('Marque outra pessoa pra ver o confronto de vocês dois.');
+        return this.dizRank(ctx, (m) => rank.confronto(this.store, msg.chatId, msg.senderId, outro, m));
+      }
+      case 'historico': return this.dizRank(ctx, (m) => rank.historico(this.store, msg.chatId, m, (c) => this.tituloCamp(c)));
       // contagem de gols e assistências (com print)
       case 'reg': case 'registrar': return this.contagem.reg(ctx, args);
       case 'ok': return this.contagem.ok(ctx);
-      case 'add': case 'adicionar': return this.contagem.adicionar(ctx, args);
+      case 'add': return this.contagem.adicionar(ctx, args);
+      // /adicionar @fulano [time] coloca alguém no time; com números de "gols/assist/jogos" no texto continua somando stats (como o /add)
+      case 'adicionar': return /\d\s*(gols?|assist|jogos?)/i.test(norma(args)) ? this.contagem.adicionar(ctx, args) : this.adicionarTime(ctx, camp, args);
       // /lista (sozinho) é ignorado de propósito: outro bot do grupo usa esse comando
       case 'listatimes':
         if (camp && camp.status === 'inscricoes') return camp.novo ? this.listaCamp(ctx, camp) : this.listaTimes(ctx, camp);
-        return say('Não tem inscrições abertas agora. Use /iniciar ou /x3aleatorio (admin).');
+        if (camp && camp.status === 'andamento') return this.jogosEmAndamento(ctx, camp);
+        return say('Não tem campeonato rolando agora. Use /iniciar ou /x3aleatorio (admin).');
       case 'artilheiros': return this.contagem.ranking(ctx);
       case 'resetartilharia': case 'resetarartilharia': case 'zerarartilharia': return this.contagem.resetar(ctx, args);
       case 'remover': { // forma com espaço: /remover 3 gols @fulano
@@ -388,6 +427,9 @@ class Bot {
     let g = d.msgsDia[chatId];
     if (!g || g.dia !== dia) g = d.msgsDia[chatId] = { dia, n: {} }; // vira o dia: zera
     g.n[senderId] = (g.n[senderId] || 0) + 1;
+    // lembra pra sempre quem já falou no grupo (o /completar só chama quem nunca falou)
+    d.falaram = d.falaram || {};
+    (d.falaram[chatId] = d.falaram[chatId] || {})[this.chaveId(senderId)] = 1;
     this.store.salvar();
   }
 
@@ -538,6 +580,7 @@ class Bot {
     if (camp) return say('Já tem um campeonato rolando aqui. Use /status pra ver, ou /cancelar (admin) pra encerrar.');
     const aleatorio = aberto || norma(args).includes('aleatorio');
     if (aleatorio && !msg.isAdmin) return say(aberto ? 'Só admin abre o camp aberto.' : 'Só admin abre o modo aleatório.');
+    if (!msg.isAdmin) return say('Só admin abre campeonato.');
     this.registrar(ctx);
     const id = this.store.novoId('campeonato');
     const novo = {
@@ -672,7 +715,10 @@ class Bot {
     camp.status = 'andamento';
     let txt = `🎲 *Vagas fechadas! Sorteio feito!*\n\n` +
       clubes.map((c) => `${c.cores || '⚽'} *${c.nome.toUpperCase()}* — ${c.jogadores.map(tag).join(' ')}`).join('\n');
-    if (reservas.length) txt += `\n\n🪑 Ficaram de fora (faltou gente pra completar): ${reservas.map(tag).join(' ')}`;
+    if (reservas.length) {
+      camp.reservas = [...(camp.reservas || []), ...reservas];
+      txt += `\n\n🪑 Ficaram de fora (faltou gente pra completar) e viraram *reservas*: ${reservas.map(tag).join(' ')}`;
+    }
     say(txt, [...emb]);
     this.proximaRodada(ctx, camp, clubes.map((c) => c.nome));
   }
@@ -685,8 +731,32 @@ class Bot {
   }
 
   // /listacamp: times livres e preenchidos, marcando as pessoas
+  // depois que as inscrições fecham: os jogos da rodada com quem joga (marcados), o estado de cada um e as reservas
+  jogosEmAndamento(ctx, camp) {
+    const { say } = ctx;
+    const icone = { aguardando_cria: '⏳', aguardando_sala: '🔧', jogando: '🎮', aguardando_confirmacao: '📝', finalizada: '✅' };
+    const quando = { aguardando_cria: 'esperando alguém mandar *cria*', aguardando_sala: 'criando a sala', jogando: 'jogando', aguardando_confirmacao: 'aguardando confirmação da vitória', finalizada: 'finalizado' };
+    const partidas = this.partidasDaRodada(camp);
+    const mencoes = [];
+    const lado = (t) => { t.jogadores.forEach((j) => mencoes.push(j)); return t.jogadores.map(tag).join(' ') || '_(sem jogadores)_'; };
+    const blocos = partidas.map((p) => {
+      let extra = quando[p.estado] || p.estado;
+      if (p.estado === 'aguardando_sala') extra = `${p.criador} cria a sala`;
+      if (p.estado === 'jogando') extra = `jogando — sala: ${p.codigo}`;
+      if (p.estado === 'aguardando_confirmacao' || p.estado === 'finalizada') extra = `${quando[p.estado]} — ${this.textoPlacar(p)}`;
+      return `${icone[p.estado] || '▫️'} *${p.num})* ${p.timeA.clube} x ${p.timeB.clube}\n    ${lado(p.timeA)}  ×  ${lado(p.timeB)}\n    _${extra}_`;
+    });
+    const rolando = partidas.filter((p) => p.estado !== 'finalizada').length;
+    let txt = `📋 *${camp.nomeRodada}* — ${rolando ? `${rolando} jogo${rolando === 1 ? '' : 's'} em aberto` : 'todos os jogos terminaram'}\n\n${blocos.join('\n\n')}`;
+    if (camp.passaram.length) txt += `\n\n➡️ *Já classificados nesta fase:*\n${this.classificadosTxt(camp, mencoes)}`;
+    const reservas = camp.reservas || [];
+    if (reservas.length) { txt += `\n\n🪑 Reservas: ${reservas.map(tag).join(' ')}`; mencoes.push(...reservas); }
+    say(txt, [...new Set(mencoes)]);
+  }
+
   listaCamp(ctx, camp) {
     const { say } = ctx;
+    if (camp && camp.status === 'andamento') return this.jogosEmAndamento(ctx, camp);
     if (!camp || camp.status !== 'inscricoes') return say('Não tem inscrições abertas agora. Use /iniciarcampx1, /iniciarcampx2 ou /iniciarcampx3.');
     if (camp.aberto) return say(this.textoAberto(camp), [...camp.inscritos, camp.organizador]);
     const cheios = camp.clubes.filter((c) => c.jogadores.length >= camp.tamanho);
@@ -699,25 +769,264 @@ class Bot {
     say(txt, camp.clubes.flatMap((c) => c.jogadores));
   }
 
-  // /removertime — só admin; respondendo a mensagem da pessoa ou marcando ela
-  removerTime(ctx, camp) {
+  // ---------- reservas ----------
+  // quem está dentro do camp (time ou lista do camp aberto)?
+  estaNoCamp(camp, id) {
+    const k = this.chaveId(id);
+    return (camp.inscritos || []).some((x) => this.chaveId(x) === k) ||
+      camp.clubes.some((c) => c.jogadores.some((x) => this.chaveId(x) === k));
+  }
+
+  temVagaLivre(camp) {
+    if (camp.aberto) return (camp.inscritos || []).length < this.vagasAberto(camp);
+    return camp.clubes.some((c) => c.jogadores.length < camp.tamanho);
+  }
+
+  // /reserva — entra na fila de reservas; quando alguém sair de um time, o primeiro da fila entra no lugar
+  entrarReserva(ctx, camp) {
     const { say, msg } = ctx;
-    if (!camp || camp.status !== 'inscricoes') return say('Não tem inscrições abertas agora.');
-    if (!msg.isAdmin) return say('Só admin remove alguém do time.');
-    const alvo = (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
-    if (!alvo) return say('Responda a mensagem da pessoa com /removertime, ou marque ela: /removertime @fulano');
-    const mesmo = (a, b) => a === b || a.split('@')[0].split(':')[0] === b.split('@')[0].split(':')[0];
+    if (!camp || !['inscricoes', 'andamento'].includes(camp.status)) return say('Não tem campeonato rolando pra entrar como reserva.');
+    const id = msg.senderId;
+    const k = this.chaveId(id);
+    camp.reservas ||= [];
+    if (this.estaNoCamp(camp, id)) return say(`${tag(id)} você já está jogando o camp.`, [id]);
+    const pos = camp.reservas.findIndex((x) => this.chaveId(x) === k);
+    if (pos >= 0) return say(`${tag(id)} você já é reserva (${pos + 1}º da fila).`, [id]);
+    if (camp.status === 'inscricoes' && this.temVagaLivre(camp)) {
+      return say(`${tag(id)} ainda tem vaga livre! ${camp.aberto ? 'Digite *vou jogar*' : 'Escolha um time (digite o nome do clube)'} pra jogar de verdade. A reserva é pra quando as vagas encherem.`, [id]);
+    }
+    this.registrar(ctx);
+    camp.reservas.push(id);
+    say(`🪑 ${tag(id)} entrou como *reserva* (${camp.reservas.length}º da fila).\nSe alguém sair de um time, você entra no lugar dele automaticamente!`, [id]);
+  }
+
+  sairReserva(ctx, camp) {
+    const { say, msg } = ctx;
+    const k = this.chaveId(msg.senderId);
+    const i = camp ? (camp.reservas || []).findIndex((x) => this.chaveId(x) === k) : -1;
+    if (i < 0) return say('Você não está na lista de reservas.');
+    camp.reservas.splice(i, 1);
+    say(`👋 ${tag(msg.senderId)} saiu da lista de reservas.`, [msg.senderId]);
+  }
+
+  listaReservas(ctx, camp) {
+    const { say } = ctx;
+    if (!camp) return say('Não tem campeonato rolando.');
+    const r = camp.reservas || [];
+    if (!r.length) return say('🪑 *Reservas:* ninguém na fila. Quem quiser, manda /reserva.');
+    say(`🪑 *Reservas (na ordem em que entram)*\n${r.map((x, i) => `${i + 1}. ${tag(x)}`).join('\n')}`, r);
+  }
+
+  // chama o primeiro reserva pra vaga que abriu no clube (e nas partidas que ainda não terminaram). Devolve o id, ou null.
+  entrarNoLugar(camp, clube) {
+    const reserva = (camp.reservas || []).shift();
+    if (!reserva) return null;
+    clube.jogadores.push(reserva);
+    for (const p of this.partidasDaRodada(camp)) {
+      if (p.estado === 'finalizada') continue;
+      for (const lado of [p.timeA, p.timeB]) if (lado.clube === clube.nome) lado.jogadores = [...clube.jogadores];
+    }
+    return reserva;
+  }
+
+  // alguém saiu de um clube: o reserva entra e, se isso completar tudo na hora das inscrições, o camp começa
+  repor(ctx, camp, clube, saiu, motivo) {
+    const { say } = ctx;
+    const novo = this.entrarNoLugar(camp, clube);
+    let txt = `${motivo}\n\n`;
+    if (novo) txt += `🪑➡️ O reserva ${tag(novo)} entrou no lugar!\n\n`;
+    txt += this.blocoTime(camp, clube, true);
+    say(txt, [saiu, ...(novo ? [novo] : []), ...clube.jogadores]);
+    if (novo && camp.status === 'inscricoes' && camp.clubes.every((c) => c.jogadores.length >= camp.tamanho)) {
+      return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
+    }
+  }
+
+
+  // membros do grupo que não estão no camp e não têm histórico: nenhuma partida, nunca usaram o bot e nunca mandaram mensagem
+  semHistorico(msg, camp) {
+    const jaTem = new Set();
+    const add = (id) => { if (id) jaTem.add(this.chaveId(id)); };
+    for (const c of (camp && camp.clubes) || []) c.jogadores.forEach(add);
+    ((camp && camp.inscritos) || []).forEach(add);
+    ((camp && camp.reservas) || []).forEach(add);
+    for (const p of Object.values(this.store.data.partidas || {})) {
+      for (const lado of [p.timeA, p.timeB]) ((lado && lado.jogadores) || []).forEach(add);
+    }
+    Object.keys(this.store.data.jogadores || {}).forEach(add);
+    Object.keys((this.store.data.falaram || {})[msg.chatId] || {}).forEach((k) => jaTem.add(k));
+    return (msg.membros || []).filter((m) => !(m.formas || [m.id]).some((f) => jaTem.has(this.chaveId(f))));
+  }
+
+  // /preencherboot N nome do time (ou /preencher boot N nome do time) — admin: o bot escreve no grupo o comando do OUTRO bot
+  // ("/at @fulano nome do time") pra cada pessoa sorteada, preenchendo as vagas que faltam no camp do outro bot
+  preencherBoot(ctx, args) {
+    const { say, msg, push } = ctx;
+    if (!msg.isAdmin) return say('Só admin usa o preencher boot.');
+    const m = String(args || '').trim().match(/^(\d{1,2})\s+([\s\S]+)$/);
+    if (!m) return say('Use assim: /preencherboot 3 nome do time\n(quantas vagas faltam e o nome do time, igual está no outro bot)');
+    const n = parseInt(m[1], 10);
+    const time = m[2].trim();
+    if (n < 1 || n > 6) return say('Posso preencher de 1 a 6 vagas por vez.');
+    if (!(msg.membros || []).length) return say('Não consegui ver a lista de membros do grupo agora. Tenta de novo daqui a pouco.');
+    const elegiveis = this.semHistorico(msg, this.campAtivo(msg.chatId));
+    if (elegiveis.length < n) {
+      return say(`Preciso de ${n} pessoa${n === 1 ? '' : 's'} sem histórico de partidas e sem mensagens, mas só achei ${elegiveis.length}. Não preenchi.`);
+    }
+    const sorteados = this.embaralhar(elegiveis).slice(0, n).map((x) => x.id);
+    for (const id of sorteados) this.store.jogador(id); // vira "conhecido": não é sorteado de novo
+    this.store.salvar();
+    push([
+      { chatId: msg.chatId, grupoManual: 'fechar', silencioso: true }, // fecha o grupo (só admin fala) enquanto preenche; um admin libera com /abrir
+      { chatId: msg.chatId, text: `🔒 Grupo fechado. 🎲 Preenchendo ${n} vaga${n === 1 ? '' : 's'} do *${time}* no outro bot, uma por vez...` },
+      ...sorteados.map((id) => ({ chatId: msg.chatId, text: `/at ${tag(id)} ${time}`, mentions: [id], espera: 2500 })),
+    ]);
+  }
+
+  // /completar — admin: preenche as vagas que faltam com membros do grupo sem histórico de partidas e sem mensagens no grupo
+  completar(ctx, camp) {
+    const { say, msg } = ctx;
+    if (!camp || camp.status !== 'inscricoes') return say('Só dá pra completar enquanto as inscrições estão abertas.');
+    if (!this.ehOrg(ctx, camp)) return say('Só quem iniciou o campeonato (ou um admin) completa as vagas.');
+    const membros = msg.membros || [];
+    if (!membros.length) return say('Não consegui ver a lista de membros do grupo agora. Tenta de novo daqui a pouco.');
+    const falta = camp.aberto
+      ? this.vagasAberto(camp) - camp.inscritos.length
+      : camp.clubes.reduce((n, c) => n + Math.max(0, camp.tamanho - c.jogadores.length), 0);
+    if (falta <= 0) return say('Já está tudo completo.');
+    const elegiveis = this.semHistorico(msg, camp);
+    if (elegiveis.length < falta) {
+      return say(`Faltam ${falta} vaga${falta === 1 ? '' : 's'}, mas só tem ${elegiveis.length} pessoa${elegiveis.length === 1 ? '' : 's'} no grupo sem histórico de partidas e sem mensagens. Não completei.`);
+    }
+    const sorteados = this.embaralhar(elegiveis).slice(0, falta).map((m) => m.id);
     if (camp.aberto) {
+      camp.inscritos.push(...sorteados);
+    } else {
+      let i = 0;
+      for (const c of camp.clubes) {
+        while (c.jogadores.length < camp.tamanho && i < sorteados.length) c.jogadores.push(sorteados[i++]);
+      }
+    }
+    say(`🎲 Completei ${falta} vaga${falta === 1 ? '' : 's'} sorteando ${falta === 1 ? 'alguém' : 'gente'} do grupo sem histórico de partidas e sem mensagens:\n${sorteados.map(tag).join(' ')}`, sorteados);
+    if (camp.aberto) return this.comecarAberto(ctx, camp);
+    return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
+  }
+
+  // põe a pessoa no clube (vaga já conferida): atualiza os jogos que ainda não acabaram e, se fechou tudo nas inscrições, começa
+  colocarNoClube(ctx, camp, clube, id, texto) {
+    const k = this.chaveId(id);
+    camp.reservas = (camp.reservas || []).filter((x) => this.chaveId(x) !== k);
+    if (camp.saidas) delete camp.saidas[k];
+    clube.jogadores.push(id);
+    for (const p of this.partidasDaRodada(camp)) {
+      if (p.estado === 'finalizada') continue;
+      for (const lado of [p.timeA, p.timeB]) if (lado.clube === clube.nome) lado.jogadores = [...clube.jogadores];
+    }
+    ctx.say(`${texto}\n\n${this.blocoTime(camp, clube)}`, clube.jogadores);
+    if (camp.status === 'inscricoes' && camp.clubes.every((c) => c.jogadores.length >= camp.tamanho)) {
+      return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
+    }
+  }
+
+  // /adicionar @fulano nome do time — admin coloca alguém no time (também respondendo a mensagem da pessoa; "eu" = você mesmo).
+  // Sem o nome do time, a pessoa volta pro time de onde saiu.
+  adicionarTime(ctx, camp, args = '') {
+    const { say, msg } = ctx;
+    if (!msg.isAdmin) return say('Só admin adiciona alguém no time.');
+    if (!camp || !['inscricoes', 'andamento'].includes(camp.status)) return say('Não tem campeonato rolando agora.');
+    const txt = String(args || '');
+    const eu = /(^|\s)eu(\s|$)/i.test(txt) && !(msg.mentions || []).length;
+    const alvo = eu ? msg.senderId : (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+    if (!alvo) return say('Use assim: /adicionar @fulano nome do time\n(ou responda a mensagem da pessoa; sem o nome do time ela volta pro time de onde saiu)');
+    const k = this.chaveId(alvo);
+    const nomeTime = txt.replace(/@\S+/g, ' ').replace(/(^|\s)eu(\s|$)/gi, ' ').trim();
+    // camp aberto em inscrições: não tem time, entra na lista
+    if (camp.aberto && camp.status === 'inscricoes') {
+      if (this.estaNoCamp(camp, alvo)) return say(`${tag(alvo)} já está no camp.`, [alvo]);
+      if (camp.inscritos.length >= this.vagasAberto(camp)) return say('As vagas já estão cheias.');
+      camp.reservas = (camp.reservas || []).filter((x) => this.chaveId(x) !== k);
+      camp.inscritos.push(alvo);
+      say(`✅ ${tag(alvo)} foi adicionado ao camp por um admin! *${camp.inscritos.length}/${this.vagasAberto(camp)}*`, [alvo]);
+      if (camp.inscritos.length >= this.vagasAberto(camp)) this.comecarAberto(ctx, camp);
+      return;
+    }
+    const atual = camp.clubes.find((c) => c.jogadores.some((j) => this.chaveId(j) === k));
+    if (atual) return say(`${tag(alvo)} já está no *${atual.nome}*. Use /removertime antes.`, [alvo]);
+    let clube;
+    if (nomeTime) {
+      clube = acharClube(nomeTime, camp.clubes);
+      if (!clube) {
+        const parecidos = clubesPorPrefixo(nomeTime, camp.clubes);
+        if (parecidos.length > 1) return say(`🤔 Mais de um time começa assim: ${parecidos.map((c) => `*${c.nome}*`).join(', ')}. Escreva mais letras do nome!`);
+        return say('Não achei esse clube. Clubes do camp:\n\n' + this.formatClubes(camp));
+      }
+    } else {
+      const antes = camp.saidas && camp.saidas[k];
+      clube = antes && camp.clubes.find((c) => c.nome === antes.clube);
+      if (!clube) return say('Diga o time: /adicionar @fulano nome do time (não sei de qual time ele saiu).');
+    }
+    if (clube.jogadores.length >= camp.tamanho) return say(`O *${clube.nome}* já está completo (${camp.tamanho}/${camp.tamanho}).`);
+    return this.colocarNoClube(ctx, camp, clube, alvo, `✅ ${tag(alvo)} foi adicionado ao *${clube.nome}* por um admin!`);
+  }
+
+  // quem foi removido do time (por um admin, ou o admin que se removeu) volta digitando o nome do time — o mesmo ou outro com vaga —
+  // com o camp rolando (nas inscrições já funciona pelo "entrar")
+  reentrar(ctx, camp, texto) {
+    const { say, msg } = ctx;
+    const id = msg.senderId;
+    const k = this.chaveId(id);
+    if (!(camp.saidas && camp.saidas[k])) return false; // só quem saiu de um time
+    if (camp.clubes.some((c) => c.jogadores.some((j) => this.chaveId(j) === k))) return false;
+    const clube = acharClube(texto, camp.clubes);
+    if (!clube) return false;
+    if (clube.jogadores.length >= camp.tamanho) {
+      const livres = camp.clubes.filter((c) => c.jogadores.length < camp.tamanho);
+      say(`O *${clube.nome}* já está completo.` + (livres.length ? ` Times com vaga: ${livres.map((c) => `*${c.nome}*`).join(', ')}.` : ' Nenhum time tem vaga agora.'));
+      return true;
+    }
+    const mesmo = camp.saidas[k].clube === clube.nome;
+    this.colocarNoClube(ctx, camp, clube, id, `🔙 ${tag(id)} ${mesmo ? 'voltou pro' : 'entrou no'} *${clube.nome}*!`);
+    return true;
+  }
+
+  // /removertime — só admin; respondendo a mensagem da pessoa ou marcando ela
+  removerTime(ctx, camp, args = '') {
+    const { say, msg } = ctx;
+    if (!camp || !['inscricoes', 'andamento'].includes(camp.status)) return say('Não tem campeonato rolando agora.');
+    if (!msg.isAdmin) return say('Só admin remove alguém do time.');
+    // /removertime eu — o próprio admin sai do time
+    const eu = norma(args) === 'eu';
+    const alvo = eu ? msg.senderId : (msg.mentions || [])[0] || (msg.quoted && msg.quoted.senderId) || null;
+    if (!alvo) return say('Responda a mensagem da pessoa com /removertime, ou marque ela: /removertime @fulano (ou /removertime eu pra você sair)');
+    const mesmo = (a, b) => a === b || a.split('@')[0].split(':')[0] === b.split('@')[0].split(':')[0];
+    // era reserva: só sai da fila
+    const r = (camp.reservas || []).findIndex((j) => mesmo(j, alvo));
+    if (r >= 0) {
+      const [saiu] = camp.reservas.splice(r, 1);
+      return say(`🗑️ ${tag(saiu)} saiu da lista de reservas${eu ? '' : ' (admin)'}.`, [saiu]);
+    }
+    if (camp.aberto && camp.status === 'inscricoes') {
       const i = camp.inscritos.findIndex((j) => mesmo(j, alvo));
       if (i < 0) return say(`${tag(alvo)} não está inscrito.`, [alvo]);
       const [saiu] = camp.inscritos.splice(i, 1);
-      return say(`🗑️ ${tag(saiu)} foi removido do camp por um admin. *${camp.inscritos.length}/${this.vagasAberto(camp)}*`, [saiu]);
+      (camp.saidas = camp.saidas || {})[this.chaveId(saiu)] = { clube: null, voluntario: eu };
+      const novo = (camp.reservas || []).shift();
+      if (novo) camp.inscritos.push(novo);
+      say(`🗑️ ${tag(saiu)} ${eu ? 'saiu do camp.' : 'foi removido do camp por um admin.'}${novo ? `\n🪑➡️ O reserva ${tag(novo)} entrou no lugar!` : ''} *${camp.inscritos.length}/${this.vagasAberto(camp)}*`, [saiu, ...(novo ? [novo] : [])]);
+      if (novo && camp.inscritos.length >= this.vagasAberto(camp)) this.comecarAberto(ctx, camp);
+      return;
     }
     for (const c of camp.clubes) {
       const i = c.jogadores.findIndex((j) => mesmo(j, alvo));
       if (i >= 0) {
         const [saiu] = c.jogadores.splice(i, 1);
-        return say(`🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.\n\n${this.blocoTime(camp, c, true)}`, [saiu, ...c.jogadores]);
+        (camp.saidas = camp.saidas || {})[this.chaveId(saiu)] = { clube: c.nome, voluntario: eu }; // pra poder voltar digitando o nome do time
+        // numa partida já em andamento o time sem reserva joga com menos gente: tira também dos jogos que ainda não acabaram
+        for (const p of this.partidasDaRodada(camp)) {
+          if (p.estado === 'finalizada') continue;
+          for (const lado of [p.timeA, p.timeB]) if (lado.clube === c.nome) lado.jogadores = [...c.jogadores];
+        }
+        return this.repor(ctx, camp, c, saiu, eu ? `👋 ${tag(saiu)} saiu do *${c.nome}*.` : `🗑️ ${tag(saiu)} foi removido do *${c.nome}* por um admin.`);
       }
     }
     say(`${tag(alvo)} não está em nenhum time.`, [alvo]);
@@ -774,6 +1083,7 @@ class Bot {
   // ---------- criação do campeonato ----------
   iniciar(ctx, camp, args) {
     const { say, msg } = ctx;
+    if (!msg.isAdmin) return say('Só admin abre campeonato.');
     if (camp) {
       return say('Já tem um campeonato rolando aqui. Use /status pra ver, ou /cancelar (admin) pra encerrar.');
     }
@@ -1031,7 +1341,7 @@ class Bot {
       const i = c.jogadores.indexOf(id);
       if (i >= 0) {
         c.jogadores.splice(i, 1);
-        return say(`👋 ${tag(id)} saiu do time.\n\n${this.blocoTime(camp, c, true)}`, [id, ...c.jogadores]);
+        return this.repor(ctx, camp, c, id, `👋 ${tag(id)} saiu do time.`);
       }
     }
     say('Você não está em nenhum clube.');
@@ -1206,6 +1516,16 @@ class Bot {
     );
   }
 
+  // clubes já classificados na fase, cada um com os jogadores marcados (devolve o texto e junta as marcações)
+  classificadosTxt(camp, mencoes = []) {
+    return camp.passaram.map((nome) => {
+      const c = camp.clubes.find((x) => x.nome === nome);
+      const js = c ? c.jogadores : [];
+      mencoes.push(...js);
+      return `▸ *${nome}*${js.length ? ' — ' + js.map(tag).join(' ') : ''}`;
+    }).join('\n');
+  }
+
   textoPlacar(p) {
     if (!p.placar) return `${p.timeA.clube} x ${p.timeB.clube} — vitória do ${p.vencedor || '?'}`;
     let t = `${p.timeA.clube} ${p.placar.a} x ${p.placar.b} ${p.timeB.clube}`;
@@ -1255,10 +1575,14 @@ class Bot {
     p.estado = 'finalizada';
     p.finalizadaEm = Date.now();
     const venc = aGanhou ? p.timeA : p.timeB;
+    const perd = aGanhou ? p.timeB : p.timeA;
+    const nomes = (t) => t.jogadores.map(tag).join(' ') || '_(sem jogadores)_';
     ctx.say(
-      `✅ *FIM DE JOGO*\n${this.textoPlacar(p)}\n\n🎉 Avança: *${p.vencedor}*\n\n` +
+      `✅ *FIM DE JOGO*\n${this.textoPlacar(p)}\n\n` +
+      `🎉 Avança: *${p.vencedor}*\n${nomes(venc)}\n\n` +
+      `😔 Eliminado: *${p.perdedor}*\n${nomes(perd)}\n\n` +
       `Mandem suas stats: /gols N e /assist N`,
-      venc.jogadores
+      [...venc.jogadores, ...perd.jogadores]
     );
     camp.passaram.push(p.vencedor);
 
@@ -1342,8 +1666,9 @@ class Bot {
       return `${icone[p.estado]} *${p.num})* ${p.timeA.clube} x ${p.timeB.clube}${extra}`;
     });
     let txt = `📋 *${camp.nomeRodada}*\n\n${linhas.join('\n')}`;
-    if (camp.passaram.length) txt += `\n\nJá classificados nesta fase: ${camp.passaram.join(', ')}`;
-    say(txt);
+    const mencoes = [];
+    if (camp.passaram.length) txt += `\n\n➡️ *Já classificados nesta fase:*\n${this.classificadosTxt(camp, mencoes)}`;
+    say(txt, [...new Set(mencoes)]);
   }
 }
 

@@ -30,7 +30,7 @@ const camp = () => store.data.campeonatos[store.data.ativos[CHAT]];
 const rodada = () => camp().partidas.map((id) => store.data.partidas[id]);
 
 // ---------- 1) X1, Libertadores, 4 clubes, 4 jogadores ----------
-diz('ana', '/iniciar');
+diz('ana', '/iniciar', true);
 assert.match(ultimas[0].text, /Escolha a competição/);
 diz('bia', '/libertadores');                         // não é organizadora: deve recusar
 assert.match(ultimas[0].text, /Só quem iniciou/);
@@ -118,7 +118,7 @@ assert.match(ultimas[0].text, /ELO/);
 assert.match(store.data.campeonatos[1].campeao, /./);
 
 // ---------- 2) X2 com 3 clubes (folga) e /comecar ----------
-diz('ana', '/iniciar champions x2');
+diz('ana', '/iniciar champions x2', true);
 diz('ana', '/times 3');
 const cl2 = camp().clubes.map((c) => c.nome);
 const dupla = (a, b, i) => { diz(a, cl2[i]); diz(b, cl2[i]); };
@@ -133,7 +133,7 @@ diz('ana', '/cancelar', true);
 assert.strictEqual(store.data.ativos[CHAT], undefined);
 
 // ---------- 3) X3 com bye ----------
-diz('ana', '/iniciar libertadores x3');
+diz('ana', '/iniciar libertadores x3', true);
 diz('ana', '/times 3');
 const cl3 = camp().clubes.map((c) => c.nome);
 ['ana', 'bia', 'caio'].forEach((q) => diz(q, cl3[0]));
