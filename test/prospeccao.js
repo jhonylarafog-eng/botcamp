@@ -89,6 +89,13 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   a = montar(['Oi!']); await a.dono(OI); await a.cliente('oi'); // sem cadastro: continua deduzindo pela conversa
   assert.ok(!a.sistemas[0].includes('Cliente escolhido pelo dono'));
 
+  // quem está no cadastro e responde (mesmo sem o bot ter visto a mensagem inicial, e vindo por LID) é atendido
+  a = montar(['Oi! Explico o teste.'], { VENDAS_CONTATOS: CT });
+  await a.cliente('bom dia', '98765@lid', { senderPn: '5545991440115@s.whatsapp.net' });
+  assert.strictEqual(a.enviadas.length, 1); assert.ok(a.sistemas[0].includes('Padaria Pão Quente'));
+  a = montar(['x'], { VENDAS_CONTATOS: CT }); await a.cliente('bom dia', '55459000000@s.whatsapp.net');
+  assert.strictEqual(a.enviadas.length, 0); // desconhecido continua ignorado
+
   // quem já jogou: nem a abertura registra, só avisa o dono
   jogo.on = true; a = montar([]);
   await a.dono(OI); jogo.on = false; await a.cliente('oi');

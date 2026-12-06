@@ -504,7 +504,21 @@ function criarVendas(opcoes = {}) {
     const ts = Number(m.messageTimestamp?.toNumber ? m.messageTimestamp.toNumber() : m.messageTimestamp) || 0;
     if (ts && agora().getTime() - ts * 1000 > idadeMaxMs) return; // mensagem velha (bot ficou fora do ar)
 
-    if (prospec && (!estado.chats[jid]?.prospec || estado.chats[jid].fase === 'encerrado')) return; // só quem o dono chamou
+    // quem está no cadastro de contatos e responde é tratado como chamado pelo dono, mesmo que o bot não tenha visto a mensagem inicial
+    if (prospec && !estado.chats[jid]?.prospec) {
+      const perfilCad = P.buscarPerfil(contatos, [jid, m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn]);
+      if (perfilCad) {
+        const novo = chatDe(jid);
+        Object.assign(novo, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: perfilCad,
+          historico: [{ role: 'user', content: '[conversa iniciada por você]' }, { role: 'assistant', content: '[o dono já mandou a mensagem de apresentação]' }] });
+        for (const f of [m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn, m.key.senderLid].filter(ehPrivado)) { estado.apelidos = estado.apelidos || {}; estado.apelidos[f] = jid; }
+        salvar();
+      }
+    }
+    if (prospec && (!estado.chats[jid]?.prospec || estado.chats[jid].fase === 'encerrado')) {
+      log.log(`[vendas] mensagem ignorada: ${jid.split('@')[0]} não está no cadastro nem foi chamado por você`);
+      return; // só quem o dono chamou
+    }
     const chat = chatDe(jid);
     if (m.pushName) chat.nome = m.pushName;
     if (prospec) {
