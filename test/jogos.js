@@ -478,6 +478,11 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   diz(DONO, '/ativar cidade dorme');
   diz(ADMIN, '/desligarjogo cidadedorme');
   assert.match(txt(diz(ADMIN, '/ligarjogo cidadedorme')), /Ligado: Cidade Dorme/);
+  // dono que aparece no grupo com id interno (LID): vale se o número dele vier entre as formas do remetente
+  const LID = '123456789012345@lid';
+  assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true })), /Só o dono/, 'LID sozinho não basta');
+  assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true, formasAutor: [LID, DONO] })), /Desativado pelo dono: Quiz/, 'LID com o número do dono nas formas vale');
+  diz(DONO, '/ativar quiz');
   // sem donos configurados, ninguém usa
   const sem = new Bot(new Store(null), { rng: () => 0.5 });
   assert.match(sem.handle({ chatId: CHAT, senderId: DONO, senderName: 'x', text: '/desativar quiz', isAdmin: true }).map((r) => r.text).join(''), /Só o dono/);

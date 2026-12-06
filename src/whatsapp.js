@@ -689,6 +689,11 @@ async function processar(sock, m) {
       formas[String(id).split('@')[0].split(':')[0]] = await participanteDe(sock, chatId, id);
     }
   }
+  // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
+  let formasAutor = null;
+  if (comando && /^\S{1}(desativar|ativar|ligarjogo|desligarjogo)(\s|$)/i.test(semAcento)) {
+    formasAutor = await participanteDe(sock, chatId, senderId);
+  }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
   let membros = null;
   if (comando && /^\S{1}(completar|preencher|preencherboot)(\s|$)/i.test(semAcento)) {
@@ -703,7 +708,7 @@ async function processar(sock, m) {
   }
   const respostas = bot.handle({
     chatId, senderId, senderName: m.pushName, text, isAdmin, membros,
-    id: m.key.id, chave: m.key, temImagem, mentions, quoted, video, videoErro, formas,
+    id: m.key.id, chave: m.key, temImagem, mentions, quoted, video, videoErro, formas, formasAutor,
   });
   await enviarRespostas(sock, respostas);
 }

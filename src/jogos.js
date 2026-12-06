@@ -213,7 +213,7 @@ class Jogos {
     switch (cmd) {
       // só o dono do bot: /desativar e /ativar. Desativado pelo dono fica desligado até o dono ativar de novo (admin não consegue ligar)
       case 'desativar': case 'ativar': {
-        const ids = [quem, ...((msg.formas && msg.formas[usuario(quem)]) || [])];
+        const ids = [quem, ...(msg.formasAutor || []), ...((msg.formas && msg.formas[usuario(quem)]) || [])];
         if (!this.ehDono(ids)) { say('Só o dono do bot usa esse comando.'); return true; }
         const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
         if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme, /${cmd} lugares ou /${cmd} desenho.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
@@ -230,7 +230,7 @@ class Jogos {
         if (!admin) return soAdmin();
         const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
         if (tipo && cmd === 'ligarjogo' && (this.store.data.jogosTravados || {})[tipo] &&
-            !this.ehDono([quem, ...((msg.formas && msg.formas[usuario(quem)]) || [])])) {
+            !this.ehDono([quem, ...(msg.formasAutor || []), ...((msg.formas && msg.formas[usuario(quem)]) || [])])) {
           say(`🔒 ${NOME_JOGO[tipo].replace(/^(o|a) /, '')} foi desativado pelo dono do bot. Só ele pode ativar de novo.`);
           return true;
         }
