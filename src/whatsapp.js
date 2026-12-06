@@ -385,7 +385,23 @@ async function banirDoGrupo(sock, chatId, d) {
 }
 
 // /fechar @fulano (dono): fecha o grupo e tira o admin de todos menos dos marcados; a lista fica salva pra /abrir devolver
-const LOTE_ADMIN = 5; // admins rebaixados/promovidos por chamada
+// rebaixa/promove todos de uma vez (uma chamada só = rápido). Se o WhatsApp recusar, tenta de novo em lotes de 10. Devolve quem falhou.
+async function mudarAdmins(sock, chatId, ids, acao) {
+  const falhou = (res) => (res || []).filter((r) => String(r.status) !== '200').map((r) => r.jid);
+  try {
+    return falhou(await sock.groupParticipantsUpdate(chatId, ids, acao));
+  } catch (e) {
+    console.error(`[trancar] ${acao} de uma vez falhou (${e.message}); tentando em lotes`);
+  }
+  const erros = [];
+  for (let i = 0; i < ids.length; i += 10) {
+    if (i) await dormir(800);
+    const lote = ids.slice(i, i + 10);
+    try { erros.push(...falhou(await sock.groupParticipantsUpdate(chatId, lote, acao))); }
+    catch (e) { console.error(`[trancar] lote de ${acao} falhou:`, e.message); erros.push(...lote); }
+  }
+  return erros;
+}
 const numId = (x) => String(x).split('@')[0].split(':')[0];
 async function trancarGrupo(sock, chatId, manterIds) {
   try {
@@ -405,15 +421,7 @@ async function trancarGrupo(sock, chatId, manterIds) {
     store.data.trancados = store.data.trancados || {};
     store.data.trancados[chatId] = [...new Set([...(store.data.trancados[chatId] || []), ...alvos])]; // salva antes, pra não perder se cair
     store.salvarAgora();
-    const falhou = [];
-    for (let i = 0; i < alvos.length; i += LOTE_ADMIN) { // em lotes, com pausa, pra o WhatsApp não recusar nem limitar
-      if (i) await dormir(2000);
-      const lote = alvos.slice(i, i + LOTE_ADMIN);
-      try {
-        const res = await sock.groupParticipantsUpdate(chatId, lote, 'demote');
-        falhou.push(...(res || []).filter((r) => String(r.status) !== '200').map((r) => r.jid));
-      } catch (e) { console.error('[trancar] lote falhou:', e.message); falhou.push(...lote); }
-    }
+    const falhou = await mudarAdmins(sock, chatId, alvos, 'demote');
     if (falhou.length) {
       store.data.trancados[chatId] = store.data.trancados[chatId].filter((id) => !falhou.some((f) => numId(f) === numId(id)));
       store.salvarAgora();
@@ -430,15 +438,7 @@ async function devolverAdmins(sock, chatId) {
   const lista = (store.data.trancados || {})[chatId];
   if (!lista || !lista.length) return;
   try {
-    const faltou = [];
-    for (let i = 0; i < lista.length; i += LOTE_ADMIN) {
-      if (i) await dormir(2000);
-      const lote = lista.slice(i, i + LOTE_ADMIN);
-      try {
-        const res = await sock.groupParticipantsUpdate(chatId, lote, 'promote');
-        faltou.push(...(res || []).filter((r) => String(r.status) !== '200').map((r) => r.jid));
-      } catch (e) { console.error('[trancar] lote de devolução falhou:', e.message); faltou.push(...lote); }
-    }
+    const faltou = await mudarAdmins(sock, chatId, lista, 'promote');
     if (faltou.length) { // o que não voltou continua na lista, pra um novo /abrir tentar de novo
       store.data.trancados[chatId] = lista.filter((id) => faltou.some((f) => numId(f) === numId(id)));
       store.salvarAgora();
