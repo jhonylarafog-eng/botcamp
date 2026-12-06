@@ -32,7 +32,7 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 (admin) /cancelar — cancela o campeonato
 
 *Moderação*
-/fechar @fulano — (só o dono do bot) fecha o grupo e tira o admin de TODOS, menos de quem você marcar; o /abrir devolve o admin pra todo mundo
+/fechar @fulano — (admin) fecha o grupo e tira o admin de TODOS, menos de quem for marcado (pode se marcar) e do criador do grupo; o /abrir devolve o admin pra todo mundo
 /mutar @fulano — (admin) tudo que a pessoa mandar no grupo é apagado automaticamente, mesmo sendo admin (dá pra marcar várias, ou responder a mensagem dela)
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
@@ -261,8 +261,7 @@ class Bot {
         const dono = this.jogos.ehDono([msg.senderId, ...(msg.formasAutor || [])]);
         if (!msg.isAdmin && !(cmd === 'abrir' && dono)) return say('Só admin usa isso.'); // o dono sempre consegue abrir (mesmo rebaixado pelo /fechar @fulano)
         if (cmd === 'fechar' && (msg.mentions || []).length) {
-          // /fechar @fulano: fecha o grupo e tira o admin de todos, menos de quem foi marcado. /abrir devolve. Só o dono do bot.
-          if (!dono) return say('Só o dono do bot usa o /fechar com admin marcado.');
+          // /fechar @fulano: fecha o grupo e tira o admin de todos, menos de quem foi marcado (e do criador do grupo). /abrir devolve.
           return ctx.push([{ chatId: msg.chatId, trancar: { manter: msg.mentions } }]);
         }
         return ctx.push([{ chatId: msg.chatId, grupoManual: cmd }]);
