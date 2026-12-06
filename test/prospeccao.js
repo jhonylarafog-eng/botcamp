@@ -56,6 +56,15 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   await a.dono(OI); await a.cliente('sem interesse'); await a.cliente('oi');
   assert.strictEqual(a.enviadas.length, 1); // despede e nunca mais fala
 
+  // robô da empresa: pede uma vez pro responsável, avisa o dono e depois fica quieto; se aparecer pessoa, volta
+  a = montar(['Pode passar pro responsável? É um teste sem custo. [[ROBO]]', '[[ROBO]]', 'Oi, aqui é o João, me conta!']);
+  await a.dono(OI); await a.cliente('Olá! Como posso ajudar? Digite 1 para vendas');
+  assert.strictEqual(a.enviadas.length, 1); assert.ok(a.avisos[0].includes('robô'));
+  await a.cliente('Analisaremos sua proposta, obrigado');
+  assert.strictEqual(a.enviadas.length, 1); assert.strictEqual(a.avisos.length, 1); // calado, sem novo aviso
+  await a.cliente('Oi, aqui é o João');
+  assert.strictEqual(a.enviadas.length, 2); // pessoa de verdade: volta a conversar
+
   a = montar(['Oi!']);
   await a.dono(OI); await a.cliente('oi', '123@lid', { senderPn: '5545999990000@s.whatsapp.net' });
   assert.strictEqual(a.enviadas.length, 1); // reconhece resposta que chega como LID

@@ -40,7 +40,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -639,7 +639,14 @@ function criarVendas(opcoes = {}) {
       return;
     }
 
-    const { texto, acoes } = tirarMarcacoes(resposta);
+    let { texto, acoes } = tirarMarcacoes(resposta);
+    // robô da empresa: fala uma vez só (pedindo pra chamar o responsável) e depois fica quieto até aparecer uma pessoa
+    const ehRobo = acoes.some((a) => a.tipo === 'ROBO');
+    if (ehRobo) {
+      if (chat.robo) texto = '';
+      else { chat.robo = true; await avisarDono(`🤖 Parece que essa empresa responde com robô\n${contato(jid, chat.nome)}\n\nPedi uma vez pra passar pro responsável e agora fico quieto. Se aparecer uma pessoa, eu volto a falar; ou assuma você.`, 'robo-' + jid); }
+    } else if (chat.robo) chat.robo = false;
+    acoes = acoes.filter((a) => a.tipo !== 'ROBO');
     chat.historico.push({ role: 'assistant', content: resposta });
     if (chat.historico.length > MAX_HISTORICO) {
       chat.historico = chat.historico.slice(-MAX_HISTORICO);
