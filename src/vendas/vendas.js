@@ -90,7 +90,7 @@ function classificar(mensagem) {
   }
   if (msg.videoMessage) return { tipo: 'video', texto: msg.videoMessage.caption || '' };
   if (msg.documentMessage || msg.stickerMessage || msg.locationMessage || msg.contactMessage) {
-    return { tipo: 'outro', texto: msg.documentMessage?.caption || '' };
+    return { tipo: 'outro', texto: msg.documentMessage?.caption || '', doc: !!msg.documentMessage };
   }
   return null; // reação, mensagem de protocolo etc.
 }
@@ -543,6 +543,19 @@ function criarVendas(opcoes = {}) {
     if (chat.pausado) return;
     virouODia();
 
+    // depois do Pix, imagem ou PDF do cliente é o comprovante: confirma, para e avisa o dono (sem depender da IA)
+    if (prospec && chat.pixEnviado && itens.some(({ c }) => c.tipo === 'imagem' || (c.tipo === 'outro' && c.doc))) {
+      try { await sock.readMessages(itens.map((i) => i.m.key)); } catch (e) { /* ok */ }
+      const fixa = 'Recebi! Vou conferir aqui e já te retorno. 🙏';
+      anotar(chat, 'user', '[cliente enviou o comprovante]');
+      anotar(chat, 'assistant', fixa);
+      await enviar(sock, jid, fixa);
+      chat.pausado = true; chat.motivo = 'cliente disse que pagou'; chat.ultimaRespostaBot = agora().getTime();
+      salvar();
+      await avisarDono(`💰 Cliente mandou o COMPROVANTE\n${contato(jid, chat.nome)}\n\nConfira no banco e envie o vídeo ou a imagem. O atendente parou de responder ali.`);
+      return;
+    }
+
     if (!env[nomeChave]) {
       await avisarDono(`⚠️ Atendente de vendas ligado, mas falta a ${nomeChave} na Railway.`, 'sem-chave');
       return;
@@ -626,7 +639,7 @@ function criarVendas(opcoes = {}) {
       } catch (e) { log.error('[vendas] falha ao enviar:', e.message); }
     }
 
-    if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); salvar(); }
+    if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); chat.pixEnviado = true; salvar(); }
 
     for (const a of acoes) {
       if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }

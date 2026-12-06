@@ -45,10 +45,10 @@ function buscarPerfil(idx, formas) {
 
 function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfil }) {
   const pix = pixChave
-    ? `Quando o cliente fechar o serviço e o valor, avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}, mande a chave sozinha num parágrafo (${pixChave}) e peça o comprovante.`
+    ? `FECHAMENTO (regra principal): assim que o cliente der QUALQUER sinal positivo depois de ver o teste (gostei, amei, quanto fica, quanto custa, vamos fechar, quero...), não faça perguntas nem enrole. Na mesma resposta: agradeça em uma frase, diga o valor do que foi pedido ou testado (pela tabela) e passe o Pix. Modelo, adaptando ao caso: "Opa, que bom que você gostou! Esse vídeo fica R$ 38. Pode fazer o pagamento na chave Pix abaixo:" (uma mensagem), depois a chave sozinha num parágrafo (${pixChave}), e por fim "Depois só me confirma que pagou que eu te mando o vídeo da forma correta pra você conseguir baixar e usar como preferir." Diga "vídeo" ou "imagem" conforme o caso, nunca "arquivo". Avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}. Só negocie o valor se o cliente achar caro.`
     : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
   const situacao = fase === 'negociando'
-    ? 'O teste com marca d\'água JÁ FOI ENVIADO em visualização única. Agora ouça a opinião, veja se a pessoa tem interesse em fechar ou dar continuidade, anote ajustes e feche o valor. Se ela disser que não conseguiu abrir ou quiser ver de novo, diga que vai reenviar e termine com [[TESTE|quer ver o teste de novo]].'
+    ? 'O teste com marca d\'água JÁ FOI ENVIADO em visualização única. Se a pessoa mostrar interesse em fechar, siga o FECHAMENTO. Se pedir ajustes, anote e responda. Se achar caro, negocie dentro das regras. Se ela disser que não conseguiu abrir ou quiser ver de novo, diga que vai reenviar e termine com [[TESTE|quer ver o teste de novo]].'
     : fase === 'aguardando_teste'
       ? 'O teste está sendo preparado.'
       : 'O teste ainda NÃO foi feito. Entenda o interesse e consiga a foto ou o material.';

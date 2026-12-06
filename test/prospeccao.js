@@ -26,7 +26,7 @@ function montar(respostas, envExtra = {}) {
   const cliente = async (t, j, e) => { await msg(false, { conversation: t }, j, e); await esperar(); };
   const midia = async () => { await msg(true, { imageMessage: {} }); await esperar(); };
   const unica = async () => { await v.receber(sock, { key: { remoteJid: '5545999990000@s.whatsapp.net', fromMe: true, id: 'm' + ++n, isViewOnce: true } }); await esperar(); };
-  return { v, rel, enviadas, avisos, sistemas, dono, cliente, midia, unica };
+  return { v, rel, enviadas, avisos, sistemas, msg, dono, cliente, midia, unica };
 }
 const OI = 'Oi! Posso fazer um teste sem custo?';
 
@@ -65,6 +65,17 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   jogo.on = true; await a.cliente('meu palpite'); a.rel.t += 30 * 3_600_000; await a.v.verificarLembretes();
   assert.strictEqual(a.enviadas.length, 1); // jogador: nada
   jogo.on = false;
+
+  // fechamento: o prompt manda passar valor + Pix direto; depois do Pix, imagem do cliente = comprovante (sem IA)
+  a = montar(['Manda a foto', 'Vou preparar [[TESTE|x]]', 'Que bom! R$ 60\n\nchave-pix\n\nMe confirma quando pagar']);
+  await a.dono(OI); await a.cliente('quero'); await a.cliente('segue a foto'); await a.unica(); await a.dono('opa, a foto tá pronta');
+  await a.cliente('gostei, quanto fica?');
+  assert.ok(a.sistemas[a.sistemas.length - 1].includes('FECHAMENTO') && a.enviadas.includes('chave-pix'));
+  const chamadas = a.sistemas.length;
+  await a.msg(false, { imageMessage: {} }); await esperar();
+  assert.strictEqual(a.sistemas.length, chamadas); // comprovante tratado sem consultar a IA
+  assert.ok(a.enviadas[a.enviadas.length - 1].startsWith('Recebi!')); assert.ok(a.avisos[a.avisos.length - 1].includes('COMPROVANTE'));
+  const n1 = a.enviadas.length; await a.cliente('obrigado'); assert.strictEqual(a.enviadas.length, n1); // conversa pausada
 
   // o bot conhece o contato pelo número (com ou sem o 9 e o 55) e muda o assunto e a tabela
   const CT = JSON.stringify({ '5545991440115': { nome: 'Padaria Pão Quente', tipo: 'padaria', oferta: 'fotos dos pães viram vídeo' }, '554599461646': { nome: 'Construtora Nuon', tipo: 'construtora', oferta: 'apartamento decorado' } });
