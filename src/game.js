@@ -580,6 +580,7 @@ class Bot {
     if (camp) return say('Já tem um campeonato rolando aqui. Use /status pra ver, ou /cancelar (admin) pra encerrar.');
     const aleatorio = aberto || norma(args).includes('aleatorio');
     if (aleatorio && !msg.isAdmin) return say(aberto ? 'Só admin abre o camp aberto.' : 'Só admin abre o modo aleatório.');
+    if (!msg.isAdmin) return say('Só admin abre campeonato.');
     this.registrar(ctx);
     const id = this.store.novoId('campeonato');
     const novo = {
@@ -1082,6 +1083,7 @@ class Bot {
   // ---------- criação do campeonato ----------
   iniciar(ctx, camp, args) {
     const { say, msg } = ctx;
+    if (!msg.isAdmin) return say('Só admin abre campeonato.');
     if (camp) {
       return say('Já tem um campeonato rolando aqui. Use /status pra ver, ou /cancelar (admin) pra encerrar.');
     }

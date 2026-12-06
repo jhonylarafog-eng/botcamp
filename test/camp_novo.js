@@ -27,7 +27,7 @@ function novo() {
 // ---------- 1) X2 normal, Serie A, semifinal (4 clubes × 2 = 8 jogadores) ----------
 {
   const h = novo(); const { store, diz, camp } = h;
-  let t = diz(id(1), '/iniciarcampx2');
+  let t = diz(id(1), '/iniciarcampx2', { isAdmin: true });
   assert.match(t, /ESCOLHA A LIGA/);
   assert.match(t, /1 ▸ .*BRASILEIRÃO A/);
   assert.match(t, /20 ▸ .*LIGA ZOEIRA/);
@@ -412,3 +412,15 @@ console.log('\n✅ camp_novo ok');
   assert.strictEqual(g.store.data.campeonatos[g.store.data.ativos[CHAT]].status, 'inscricoes');
   console.log('✅ camp aberto /comecar ok');
 }
+
+// ---------- só admin abre campeonato (X1, X2, X3, /iniciar e aleatório) ----------
+{
+  const h = novo();
+  for (const c of ['/iniciarcampx1', '/iniciarcampx2', '/iniciarcampx3', '/iniciarcamp x2', '/iniciar', '/iniciar champions x3', '/x1', '/x2 aleatorio', '/x3aleatorio', '/iniciarcampaberto x2']) {
+    h.diz(id(7), c);
+    assert.ok(!h.camp(), `jogador comum não abre camp com ${c}`);
+  }
+  h.diz(ADMIN, '/iniciarcampx3');
+  assert.ok(h.camp(), 'admin abre normalmente');
+}
+console.log('✅ só admin abre campeonato: ok');

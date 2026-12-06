@@ -36,7 +36,7 @@ assert.strictEqual(acharClube('fla fla fla fla fla', CLUBES), null);
   const id = (n) => `55119000000${String(n).padStart(2, '0')}@s.whatsapp.net`;
   const diz = (quem, texto, isAdmin = false) => bot.handle({ chatId: CHAT, senderId: quem, senderName: 'x', text: texto, isAdmin, mentions: [] });
   const txt = (rs) => rs.map((r) => r.text).join('\n');
-  diz(id(1), '/iniciarcampx2');
+  diz(id(1), '/iniciarcampx2', true);
   diz(id(1), '7');
   diz(id(1), '5');
   const camp = store.data.campeonatos[store.data.ativos[CHAT]];
