@@ -7,24 +7,26 @@ const { criarVendas } = require('../src/vendas/vendas');
 
 const esperar = () => new Promise((r) => setTimeout(r, 40));
 const jogo = { on: false };
-function montar(respostas) {
+function montar(respostas, envExtra = {}) {
+  const sistemas = [];
   const rel = { t: new Date('2026-12-03T13:00:00Z').getTime() };
   const enviadas = []; const avisos = [];
   const fetch = async (url, o) => {
     if (url.includes('telegram')) { avisos.push(JSON.parse(o.body).text); return { ok: true }; }
+    sistemas.push(JSON.parse(o.body).system);
     return { ok: true, json: async () => ({ content: [{ type: 'text', text: respostas.shift() || 'ok' }] }) };
   };
   const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
   const v = criarVendas({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'p-')), fetch, dormir: async () => {}, log: { error() {}, log() {} },
     agora: () => new Date(rel.t), obterSock: () => sock, bloqueado: async () => jogo.on, baixar: async () => Buffer.from('x'),
-    env: { VENDAS_ATIVO: 'sim', VENDAS_MODO: 'prospeccao', ANTHROPIC_API_KEY: 'k', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', PIX_CHAVE: 'chave-pix', VENDAS_ESPERA_MS: '0' } });
+    env: { VENDAS_ATIVO: 'sim', VENDAS_MODO: 'prospeccao', ANTHROPIC_API_KEY: 'k', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', PIX_CHAVE: 'chave-pix', VENDAS_ESPERA_MS: '0', ...envExtra } });
   let n = 0;
   const msg = (fromMe, message, jid = '5545999990000@s.whatsapp.net', extra = {}) => v.receber(sock, { key: { remoteJid: jid, fromMe, id: 'm' + ++n, ...extra }, message });
   const dono = async (t, j) => { await msg(true, { conversation: t }, j); await esperar(); };
   const cliente = async (t, j, e) => { await msg(false, { conversation: t }, j, e); await esperar(); };
   const midia = async () => { await msg(true, { imageMessage: {} }); await esperar(); };
   const unica = async () => { await v.receber(sock, { key: { remoteJid: '5545999990000@s.whatsapp.net', fromMe: true, id: 'm' + ++n, isViewOnce: true } }); await esperar(); };
-  return { v, rel, enviadas, avisos, dono, cliente, midia, unica };
+  return { v, rel, enviadas, avisos, sistemas, dono, cliente, midia, unica };
 }
 const OI = 'Oi! Posso fazer um teste sem custo?';
 
@@ -63,6 +65,17 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   jogo.on = true; await a.cliente('meu palpite'); a.rel.t += 30 * 3_600_000; await a.v.verificarLembretes();
   assert.strictEqual(a.enviadas.length, 1); // jogador: nada
   jogo.on = false;
+
+  // o bot conhece o contato pelo número (com ou sem o 9 e o 55) e muda o assunto e a tabela
+  const CT = JSON.stringify({ '5545991440115': { nome: 'Padaria Pão Quente', tipo: 'padaria', oferta: 'fotos dos pães viram vídeo' }, '554599461646': { nome: 'Construtora Nuon', tipo: 'construtora', oferta: 'apartamento decorado' } });
+  a = montar(['Oi!'], { VENDAS_CONTATOS: CT });
+  await a.dono(OI, '5545991440115@s.whatsapp.net'); await a.cliente('oi', '5545991440115@s.whatsapp.net');
+  assert.ok(a.sistemas[0].includes('Padaria Pão Quente') && a.sistemas[0].includes('NÃO é do ramo imobiliário'));
+  a = montar(['Oi!'], { VENDAS_CONTATOS: CT });
+  await a.dono(OI, '554599461646@s.whatsapp.net'); await a.cliente('oi', '554599461646@s.whatsapp.net');
+  assert.ok(a.sistemas[0].includes('Construtora Nuon') && a.sistemas[0].includes('use a tabela do imobiliário'));
+  a = montar(['Oi!']); await a.dono(OI); await a.cliente('oi'); // sem cadastro: continua deduzindo pela conversa
+  assert.ok(!a.sistemas[0].includes('Cliente escolhido pelo dono'));
 
   // quem já jogou: nem a abertura registra, só avisa o dono
   jogo.on = true; a = montar([]);

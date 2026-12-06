@@ -19,6 +19,7 @@
 //   PIX_DONA                nome da dona da conta Pix que o atendente avisa ao cliente (padrão: Jhenifer)
 //   VENDAS_MODELO           modelo do Claude (padrão: claude-haiku-5-5)
 //   VENDAS_IGNORAR          números (só dígitos, com DDI) que o atendente nunca atende, separados por vírgula
+//   VENDAS_CONTATOS         (modo prospecção) JSON com os contatos que o dono vai chamar: {"5545999990000":{"nome":"...","tipo":"...","oferta":"..."}}
 //   VENDAS_ESPERA_MS        quanto esperar por mais mensagens antes de responder (padrão 7000)
 //   VENDAS_LIMITE_DIA       máximo de respostas por dia no total (padrão 400)
 //   VENDAS_LIMITE_CHAT_DIA  máximo de respostas por dia por cliente (padrão 80)
@@ -152,6 +153,8 @@ function criarVendas(opcoes = {}) {
   const ignorar = new Set((env.VENDAS_IGNORAR || '').split(/[,\s]+/).map(soDigitos).filter(Boolean));
 
   const prospec = String(env.VENDAS_MODO || '').toLowerCase() === 'prospeccao';
+  let contatos = {};
+  try { contatos = P.indexarContatos(JSON.parse(env.VENDAS_CONTATOS || '{}')); } catch (e) { log.error('[vendas] VENDAS_CONTATOS inválido:', e.message); }
   const pixAvisoMs = Number(env.VENDAS_PIX_AVISO_HORAS || 2) * 3_600_000;
   const arquivo = path.join(dataDir, 'vendas.json');
   let estado = { chats: {}, dia: '', totalDia: 0 };
@@ -272,8 +275,9 @@ function criarVendas(opcoes = {}) {
 
   // ---------- IA: Claude ou Gemini ----------
   const faseAtual = 'conversa';
-  const sistemaAtual = (fase = faseAtual) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
+  const sistemaAtual = (fase = faseAtual, perfil = null) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
     fase,
+    perfil,
     pixChave: env.PIX_CHAVE,
     pixDono: env.PIX_DONA,
     pixTipo: env.PIX_TIPO,
@@ -332,8 +336,8 @@ function criarVendas(opcoes = {}) {
     throw ultimoErro;
   }
 
-  const perguntarIA = (mensagens, fase) => {
-    const sistema = sistemaAtual(fase); // montado já, pra não misturar a fase de conversas simultâneas
+  const perguntarIA = (mensagens, fase, perfil) => {
+    const sistema = sistemaAtual(fase, perfil); // montado já, pra não misturar a fase de conversas simultâneas
     return provedor === 'gemini' ? perguntarGemini(mensagens, sistema) : perguntarClaude(mensagens, sistema);
   };
 
@@ -400,7 +404,7 @@ function criarVendas(opcoes = {}) {
     if (c.tipo === 'texto' && P.ABERTURA.test(c.texto) && !chat?.prospec) {
       if (await bloqueado(jid, key)) return avisarDono(`🎮 Essa pessoa joga ou já jogou no bot\n${contato(jid)}\n\nO atendente não vai falar com ela.`, 'jogador-' + jid);
       chat = chatDe(jid);
-      Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
+      Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: P.buscarPerfil(contatos, [jid, key?.remoteJid, key?.remoteJidAlt, key?.senderPn]), historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
       anotar(chat, 'assistant', c.texto);
       salvar();
       return;
@@ -597,7 +601,7 @@ function criarVendas(opcoes = {}) {
 
     let resposta;
     try {
-      resposta = await perguntarIA(mensagens, chat.fase);
+      resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, e.message);
       await avisarDono(`⚠️ O atendente não conseguiu responder um cliente (${contato(jid, chat.nome)}). Pode ser limite de uso ou crédito da API acabando. Responda você por enquanto.`, 'falha-ia');

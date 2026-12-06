@@ -18,7 +18,32 @@ const TABELA = [
   ['vídeo do próprio cliente ou corretor falando, com motion design por cima, até 60 segundos (ele grava e envia)', 150, 110],
 ];
 
-function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase }) {
+// Cadastro de contatos: { "5545999990000": { nome, tipo, oferta } } (vem da variável VENDAS_CONTATOS).
+// A busca ignora o 55 e o 9 extra: compara DDD + os 8 últimos dígitos.
+const chaveNumero = (n) => {
+  let d = String(n || '').replace(/\D/g, '');
+  if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
+  return d.length >= 10 ? d.slice(0, 2) + d.slice(-8) : '';
+};
+const IMOBILIARIO = /im[oó]ve|imobili|corret|construt|incorporad|lotead|propriet/i;
+function indexarContatos(obj) {
+  const idx = {};
+  for (const [num, c] of Object.entries(obj || {})) {
+    const k = chaveNumero(num);
+    if (k && c && c.nome) idx[k] = { nome: c.nome, tipo: c.tipo || '', oferta: c.oferta || '', imobiliario: c.imobiliario !== undefined ? !!c.imobiliario : IMOBILIARIO.test(c.tipo || '') };
+  }
+  return idx;
+}
+function buscarPerfil(idx, formas) {
+  for (const f of formas || []) {
+    if (!f || !String(f).endsWith('@s.whatsapp.net')) continue;
+    const p = idx[chaveNumero(String(f).split('@')[0].split(':')[0])];
+    if (p) return p;
+  }
+  return null;
+}
+
+function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfil }) {
   const pix = pixChave
     ? `Quando o cliente fechar o serviço e o valor, avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}, mande a chave sozinha num parágrafo (${pixChave}) e peça o comprovante.`
     : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
@@ -27,9 +52,13 @@ function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase }) {
     : fase === 'aguardando_teste'
       ? 'O teste está sendo preparado.'
       : 'O teste ainda NÃO foi feito. Entenda o interesse e consiga a foto ou o material.';
+  const conhecido = perfil
+    ? `\nCliente escolhido pelo dono: ${perfil.nome}${perfil.tipo ? ' (' + perfil.tipo + ')' : ''}. ${perfil.oferta ? 'Foco da oferta: ' + perfil.oferta + '. ' : ''}O dono já mandou uma mensagem sob medida para essa pessoa, que está no começo da conversa. Converse só sobre o negócio dela, sem misturar com outros ramos. ${perfil.imobiliario ? 'É do ramo imobiliário: use a tabela do imobiliário.' : 'NÃO é do ramo imobiliário: use a tabela geral.'}\n`
+    : '';
   return `Você atende no WhatsApp em nome de quem mandou a primeira mensagem desta conversa, um criador de Cascavel que usa inteligência artificial: mobilia ambientes vazios, transforma fotos em vídeos, cria imagens a partir de vídeos e faz vídeos com motion design, para o ramo imobiliário e outros negócios. Agora são ${agora}.
 
 Situação: ${situacao}
+${conhecido}
 
 Como falar: português do Brasil, jeito natural de WhatsApp, mensagens curtas, uma pergunta por vez, sem listas nem markdown. Não dê ideias de roteiro, só pergunte.
 
@@ -56,4 +85,4 @@ Não invente portfólio, clientes anteriores nem prazos. Se perguntarem se é um
 Se o cliente disser que não quer ou não tem interesse, agradeça em uma frase e termine com [[ENCERRAR]].`;
 }
 
-module.exports = { ABERTURA, RECUSA, DESPEDIDA, ENTREGA, LEMBRETE, TABELA, montarPromptProspeccao };
+module.exports = { indexarContatos, buscarPerfil, ABERTURA, RECUSA, DESPEDIDA, ENTREGA, LEMBRETE, TABELA, montarPromptProspeccao };
