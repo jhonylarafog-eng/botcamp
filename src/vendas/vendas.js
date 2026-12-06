@@ -407,9 +407,13 @@ function criarVendas(opcoes = {}) {
       Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: P.buscarPerfil(contatos, [jid, key?.remoteJid, key?.remoteJidAlt, key?.senderPn]), historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
       anotar(chat, 'assistant', c.texto);
       salvar();
+      log.log(`[vendas] contato registrado: ${jid.split('@')[0]}${chat.perfil ? ' (' + chat.perfil.nome + ')' : ''}`);
       return;
     }
-    if (!chat?.prospec || chat.fase === 'encerrado') return;
+    if (!chat?.prospec || chat.fase === 'encerrado') {
+      if (c.tipo === 'texto' && !chat?.prospec) log.log(`[vendas] mensagem sua para ${jid.split('@')[0]} não registrou o contato (sem "teste sem custo"): "${c.texto.slice(0, 50).replace(/\n/g, ' ')}"`);
+      return;
+    }
     if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') { chat.pausado = false; chat.motivo = ''; salvar(); return; }
     const midia = c.tipo === 'imagem' || c.tipo === 'video';
     const livre = !chat.pausado || chat.motivo === 'dono assumiu';

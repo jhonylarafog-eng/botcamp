@@ -4,7 +4,7 @@
 // O dono envia o teste em visualização única; dali em diante o atendente só fala quando a pessoa responder.
 // Outras conversas são ignoradas.
 
-const ABERTURA = /(teste|amostra)( curt[ao])? sem custo/i;
+const ABERTURA = /(teste|amostra)( curt[ao])?\s+(sem custo|gr[aá]tis|gratuit[ao]|de gra[cç]a|sem compromisso)|sem custo[^.\n]{0,40}(teste|amostra)/i;
 const RECUSA = /(sem interesse|n[aã]o tenho interesse|para de (me )?(mandar|enviar|chamar)|n[aã]o me (chame|mande|envie)|me (tira|remove)\b)/i;
 const DESPEDIDA = 'Tudo bem, não vou mais te chamar. Obrigado pela atenção!';
 // frase do dono que também vale como "teste enviado" (caso o aviso da visualização única não chegue)
