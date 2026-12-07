@@ -1,0 +1,6 @@
+[
+  { "chave": "motion-empreendimento", "arquivo": "motion-empreendimento.mp4", "descricao": "vídeo motion profissional, estilo agência, de uma maquete 3D de condomínio/empreendimento", "legenda": "Exemplo: motion de um empreendimento" },
+  { "chave": "motion-explicativo", "arquivo": "motion-explicativo.mp4", "descricao": "motion explicativo de um condomínio: prédios, áreas de lazer e diferenciais", "legenda": "Exemplo: motion explicando um condomínio" },
+  { "chave": "ambiente-mobiliado", "arquivo": "ambiente-mobiliado.mp4", "descricao": "ambiente vazio mobiliado com IA (de uma foto de cômodo vazio para o cômodo mobiliado, com vídeo)", "legenda": "Exemplo: ambiente vazio mobiliado" },
+  { "chave": "tour-casa", "arquivo": "tour-casa.mp4", "descricao": "tour completo por uma casa criado a partir de foto, interior e fachada", "legenda": "Exemplo: tour por uma casa" }
+]

@@ -4,6 +4,8 @@
 // O dono envia o teste em visualização única; dali em diante o atendente só fala quando a pessoa responder.
 // Outras conversas são ignoradas.
 
+// Só uma saudação do dono ("Opa, boa tarde, tudo bem?"): o atendente se apresenta quando a pessoa responder.
+const SAUDACAO = /^\s*(opa|oi|ol[aá])[,!.\s]+(bom dia|boa tarde|boa noite)[,!.\s]+tudo\s+(bem|certo|bom)\s*[?!.\u{1F300}-\u{1FAFF}\s]*$/iu;
 const ABERTURA = /(teste|amostra)( curt[ao])?\s+(sem custo|gr[aá]tis|gratuit[ao]|de gra[cç]a|sem compromisso)|sem custo[^.\n]{0,40}(teste|amostra)/i;
 const RECUSA = /(sem interesse|n[aã]o tenho interesse|para de (me )?(mandar|enviar|chamar)|n[aã]o me (chame|mande|envie)|me (tira|remove)\b)/i;
 const DESPEDIDA = 'Tudo bem, não vou mais te chamar. Obrigado pela atenção!';
@@ -54,7 +56,7 @@ function buscarPerfil(idx, formas) {
   return null;
 }
 
-function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfil }) {
+function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfil, saudacao, exemplos }) {
   const pix = pixChave
     ? `FECHAMENTO (regra principal): assim que o cliente der QUALQUER sinal positivo depois de ver o teste (gostei, amei, quanto fica, quanto custa, vamos fechar, quero...), não enrole nem faça perguntas desnecessárias (só pergunte, de forma curta, se faltar de verdade a duração ou a quantidade). Na mesma resposta: agradeça em uma frase, diga o valor do que foi pedido ou testado (pela tabela) e passe o Pix. Modelo, adaptando ao caso: "Opa, que bom que você gostou! Esse vídeo fica R$ 38. Pode fazer o pagamento na chave Pix abaixo:" (uma mensagem), depois a chave sozinha num parágrafo (${pixChave}), e por fim "Depois só me confirma que pagou que eu te mando o vídeo da forma correta pra você conseguir baixar e usar como preferir." Diga "vídeo" ou "imagem" conforme o caso, nunca "arquivo". Avise que o Pix é do tipo ${pixTipo || 'CPF'} e cai na conta de ${pixDono || 'Jhenifer'}. Só negocie o valor se o cliente achar caro.`
     : 'A chave Pix não está configurada. Quando o cliente fechar, use [[HUMANO|cliente fechou, falta mandar o Pix]].';
@@ -66,10 +68,15 @@ function montarPromptProspeccao({ pixChave, pixDono, pixTipo, agora, fase, perfi
   const conhecido = perfil
     ? `\nCliente escolhido pelo dono: ${perfil.nome}${perfil.tipo ? ' (' + perfil.tipo + ')' : ''}. ${perfil.oferta ? 'Foco da oferta: ' + perfil.oferta + '. ' : ''}O dono já mandou uma mensagem sob medida para essa pessoa, que está no começo da conversa. Converse só sobre o negócio dela, sem misturar com outros ramos. ${perfil.imobiliario ? 'É do ramo imobiliário: use a tabela do imobiliário.' : 'NÃO é do ramo imobiliário: use a tabela geral.'}\n`
     : '';
+  const abordagem = saudacao
+    ? `\nCOMO A CONVERSA COMEÇOU (tem prioridade sobre a regra da PRIMEIRA resposta mais abaixo): o dono só mandou uma saudação ("Opa, boa tarde, tudo bem?"), sem explicar nada. Na sua PRIMEIRA resposta, cumprimente de volta e se apresente como se fosse o próprio dono, em primeira pessoa: você fala em nome do Estúdio Digital, que cria conteúdo com inteligência artificial, e acredita que esse conteúdo pode agregar muito ao negócio da pessoa. Explique em poucas frases e sem lista: além de toda a parte de marketing e divulgação, vocês criam vídeos exclusivos baseados na ideia e na necessidade dela (por exemplo, um vídeo de motion); mobiliam um ambiente vazio a partir de uma foto e criam um vídeo disso, ou só entregam a foto mobiliada; fazem vídeo de maquete 3D de empreendimento, móvel ou estrutura; transformam a foto de um imóvel em vídeo, com tour pelo interior e pela fachada; fazem vídeos animados 2D e 3D, vídeos realistas, imagens e músicas. Cite só o que combina com o ramo dela, se der pra saber. Termine perguntando se algum desses serviços interessa. NESTA primeira resposta NÃO explique o teste sem custo; explique-o (uma vez) quando a pessoa mostrar interesse em algum serviço, e aí siga as regras de Orçamento e de teste.\n${exemplos && exemplos.length
+      ? `Exemplos prontos que você pode mandar (mídia real do dono): ${exemplos.map((e) => `${e.chave} = ${e.descricao}`).join('; ')}. Para mandar um, escreva a tag [[EXEMPLO|chave]] no fim da resposta (até 4 tags por resposta, só dos que combinam com o ramo da pessoa; nunca repita um que já foi enviado). Ao mandar exemplos, diga que está mandando alguns exemplos, pergunte qual interessou mais e peça pra ela contar a ideia dela: o que quer em vídeo, em imagem, o que imagina. Deixe-a explorar as possibilidades.`
+      : 'Ainda não há exemplos prontos pra enviar: não diga que vai mandar exemplo. Pergunte o que a pessoa imagina pro negócio dela.'}\n`
+    : '';
   return `Você atende no WhatsApp em nome de quem mandou a primeira mensagem desta conversa, um criador de Cascavel que usa inteligência artificial: mobilia ambientes vazios, transforma fotos em vídeos, cria imagens a partir de vídeos e faz vídeos com motion design, para o ramo imobiliário e outros negócios. Agora são ${agora}.
 
 Situação: ${situacao}
-${conhecido}
+${conhecido}${abordagem}
 
 Como falar: português do Brasil, jeito natural de WhatsApp, mensagens curtas, uma pergunta por vez, sem listas nem markdown. Não dê ideias de roteiro, só pergunte.
 
@@ -99,4 +106,4 @@ Não invente portfólio, clientes anteriores nem prazos. Se perguntarem se é um
 Se o cliente disser que não quer ou não tem interesse, agradeça em uma frase e termine com [[ENCERRAR]].`;
 }
 
-module.exports = { indexarContatos, buscarPerfil, ABERTURA, RECUSA, DESPEDIDA, ENTREGA, LEMBRETE, TABELA, montarPromptProspeccao };
+module.exports = { SAUDACAO, indexarContatos, buscarPerfil, ABERTURA, RECUSA, DESPEDIDA, ENTREGA, LEMBRETE, TABELA, montarPromptProspeccao };

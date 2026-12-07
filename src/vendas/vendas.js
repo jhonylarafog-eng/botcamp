@@ -33,6 +33,7 @@ const fs = require('fs');
 const path = require('path');
 const { montarPrompt } = require('./prompt');
 const P = require('./prospeccao');
+const { carregarExemplos } = require('./exemplos');
 
 const API_CLAUDE = 'https://api.anthropic.com/v1/messages';
 const API_GROQ = 'https://api.groq.com/openai/v1/audio/transcriptions';
@@ -40,7 +41,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -275,9 +276,11 @@ function criarVendas(opcoes = {}) {
 
   // ---------- IA: Claude ou Gemini ----------
   const faseAtual = 'conversa';
-  const sistemaAtual = (fase = faseAtual, perfil = null) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
+  const sistemaAtual = (fase = faseAtual, perfil = null, extra = {}) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
     fase,
     perfil,
+    saudacao: extra.saudacao,
+    exemplos: extra.exemplos,
     pixChave: env.PIX_CHAVE,
     pixDono: env.PIX_DONA,
     pixTipo: env.PIX_TIPO,
@@ -336,8 +339,8 @@ function criarVendas(opcoes = {}) {
     throw ultimoErro;
   }
 
-  const perguntarIA = (mensagens, fase, perfil) => {
-    const sistema = sistemaAtual(fase, perfil); // montado já, pra não misturar a fase de conversas simultâneas
+  const perguntarIA = (mensagens, fase, perfil, extra) => {
+    const sistema = sistemaAtual(fase, perfil, extra); // montado já, pra não misturar a fase de conversas simultâneas
     return provedor === 'gemini' ? perguntarGemini(mensagens, sistema) : perguntarClaude(mensagens, sistema);
   };
 
@@ -369,6 +372,24 @@ function criarVendas(opcoes = {}) {
   }
 
   // ---------- envio "humanizado" ----------
+  // exemplos prontos (imagem/vídeo do dono) que ainda não foram mandados pra essa pessoa
+  const exemplos = prospec ? carregarExemplos(env.EXEMPLOS_DIR || path.join(__dirname, 'exemplos')) : [];
+  const exemplosLivres = (chat) => exemplos.filter((e) => !(chat.exemplosEnviados || []).includes(e.chave));
+  async function enviarExemplo(sock, jid, chat, chave) {
+    const e = exemplosLivres(chat).find((x) => x.chave === chave);
+    if (!e) return;
+    const buf = await fs.promises.readFile(e.arquivo);
+    const id = gerarId();
+    lembrarId(id);
+    chat.ultimoEnvio = agora().getTime();
+    const res = await sock.sendMessage(jid, e.tipo === 'video' ? { video: buf, caption: e.legenda, mimetype: 'video/mp4' } : { image: buf, caption: e.legenda }, { messageId: id });
+    if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
+    chat.ultimoEnvio = agora().getTime();
+    chat.exemplosEnviados = [...(chat.exemplosEnviados || []), e.chave];
+    salvar();
+    await dormir(1500);
+  }
+
   async function enviar(sock, jid, texto) {
     const chat = chatDe(jid);
     for (const parte of dividir(texto, env.PIX_CHAVE)) {
@@ -401,16 +422,19 @@ function criarVendas(opcoes = {}) {
   }
   async function mensagemDoDono(jid, c, key) {
     let chat = estado.chats[jid];
-    if (c.tipo === 'texto' && P.ABERTURA.test(c.texto) && !chat?.prospec) {
+    const saud = c.tipo === 'texto' && P.SAUDACAO.test(c.texto) && !P.ABERTURA.test(c.texto);
+    if (c.tipo === 'texto' && (P.ABERTURA.test(c.texto) || saud) && !chat?.prospec) {
       if (await bloqueado(jid, key)) return avisarDono(`🎮 Essa pessoa joga ou já jogou no bot\n${contato(jid)}\n\nO atendente não vai falar com ela.`, 'jogador-' + jid);
       chat = chatDe(jid);
-      Object.assign(chat, { prospec: true, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: P.buscarPerfil(contatos, [jid, key?.remoteJid, key?.remoteJidAlt, key?.senderPn]), historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
+      Object.assign(chat, { prospec: true, saudacao: saud, fase: 'conversa', pausado: false, motivo: '', respondeu: false, perfil: P.buscarPerfil(contatos, [jid, key?.remoteJid, key?.remoteJidAlt, key?.senderPn]), historico: [{ role: 'user', content: '[conversa iniciada por você]' }] });
       anotar(chat, 'assistant', c.texto);
       if (chat.perfil && !chat.perfil.mensagem) chat.perfil.mensagem = c.texto.slice(0, 1500);
       salvar();
+      if (saud) await avisarDono(`🆕 Abordagem iniciada com ${contato(jid, chat.nome)}\n\nQuando a pessoa responder, o atendente se apresenta. Se essa conversa não era prospecção, escreva /parar nela.`, 'novo-' + jid);
       log.log(`[vendas] contato registrado: ${jid.split('@')[0]}${chat.perfil ? ' (' + chat.perfil.nome + ')' : ''}`);
       return;
     }
+    if (chat?.prospec && c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/parar') { chat.fase = 'encerrado'; salvar(); return; }
     if (!chat?.prospec || chat.fase === 'encerrado') {
       if (c.tipo === 'texto' && !chat?.prospec) log.log(`[vendas] mensagem sua para ${jid.split('@')[0]} não registrou o contato (sem "teste sem custo"): "${c.texto.slice(0, 50).replace(/\n/g, ' ')}"`);
       return;
@@ -633,7 +657,7 @@ function criarVendas(opcoes = {}) {
 
     let resposta;
     try {
-      resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null);
+      resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null, prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, e.message);
       await avisarDono(`⚠️ O atendente não conseguiu responder um cliente (${contato(jid, chat.nome)}). Pode ser limite de uso ou crédito da API acabando. Responda você por enquanto.`, 'falha-ia');
@@ -667,7 +691,12 @@ function criarVendas(opcoes = {}) {
 
     if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); chat.pixEnviado = true; salvar(); }
 
+    let mandados = 0;
     for (const a of acoes) {
+      if (a.tipo === 'EXEMPLO') {
+        if (mandados++ < 4) { try { await enviarExemplo(sock, jid, chat, a.motivo); } catch (e) { log.error('[vendas] falha ao enviar exemplo:', e.message); } }
+        continue;
+      }
       if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }
       if (a.tipo === 'TESTE') {
         chat.fase = 'aguardando_teste'; salvar();

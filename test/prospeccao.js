@@ -16,7 +16,7 @@ function montar(respostas, envExtra = {}) {
     sistemas.push(JSON.parse(o.body).system); pedidos.push(JSON.parse(o.body).messages);
     return { ok: true, json: async () => ({ content: [{ type: 'text', text: respostas.shift() || 'ok' }] }) };
   };
-  const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
+  const sock = { sendMessage: async (jid, c) => { enviadas.push(c.text ?? (c.video ? '[video]' : '[imagem]')); return {}; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
   const v = criarVendas({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'p-')), fetch, dormir: async () => {}, log: { error() {}, log() {} },
     agora: () => new Date(rel.t), obterSock: () => sock, bloqueado: async () => jogo.on, baixar: async () => Buffer.from('x'),
     env: { VENDAS_ATIVO: 'sim', VENDAS_MODO: 'prospeccao', ANTHROPIC_API_KEY: 'k', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', PIX_CHAVE: 'chave-pix', VENDAS_ESPERA_MS: '0', ...envExtra } });
@@ -116,6 +116,25 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   assert.strictEqual(a.enviadas.length, 0); // já tinha recusado: não fala mais
   a = montar(['x'], { VENDAS_CONTATOS: CT }); await a.cliente('bom dia', '55459000000@s.whatsapp.net');
   assert.strictEqual(a.enviadas.length, 0); // desconhecido continua ignorado
+
+  // nova abordagem: o dono manda só a saudação; o atendente se apresenta quando a pessoa responder e manda os exemplos
+  const dirEx = fs.mkdtempSync(path.join(os.tmpdir(), 'ex-'));
+  fs.writeFileSync(path.join(dirEx, 'motion.mp4'), 'x'); fs.writeFileSync(path.join(dirEx, 'sala.jpg'), 'x');
+  fs.writeFileSync(path.join(dirEx, 'exemplos.json'), JSON.stringify([{ chave: 'motion', arquivo: 'motion.mp4', descricao: 'motion de empreendimento' }, { chave: 'sala', arquivo: 'sala.jpg', descricao: 'sala mobiliada' }, { chave: 'falta', arquivo: 'nao-existe.mp4', descricao: 'sem arquivo' }]));
+  a = montar(['Oi, boa tarde! Aqui é do Estúdio Digital... [[EXEMPLO|motion]] [[EXEMPLO|sala]] [[EXEMPLO|motion]] [[EXEMPLO|falta]]', 'Show!'], { EXEMPLOS_DIR: dirEx });
+  await a.dono('Opa, boa tarde, tudo bem?');
+  assert.strictEqual(a.enviadas.length, 0); assert.ok(a.avisos[0].includes('Abordagem iniciada'));
+  await a.cliente('Boa tarde!');
+  assert.ok(a.sistemas[0].includes('só mandou uma saudação') && a.sistemas[0].includes('motion = motion de empreendimento') && !a.sistemas[0].includes('sem arquivo'));
+  assert.deepStrictEqual(a.enviadas.slice(1), ['[video]', '[imagem]']); // cada exemplo uma vez; sem arquivo não vai
+  await a.cliente('gostei do primeiro');
+  assert.ok(!a.sistemas[1].includes('motion = ') && !a.sistemas[1].includes('sala = ')); // já enviados não são oferecidos de novo
+  a = montar(['Oi!'], { EXEMPLOS_DIR: dirEx }); await a.dono('Opa, boa tarde, tudo bem?'); await a.dono('/parar'); await a.cliente('oi');
+  assert.strictEqual(a.enviadas.length, 0); // /parar cancela
+  a = montar(['Oi!']); await a.dono('Opa, boa tarde, tudo bem?'); await a.cliente('oi');
+  assert.ok(a.sistemas[0].includes('Ainda não há exemplos')); // sem exemplos, não promete
+  a = montar(['x']); await a.dono('Oi, tudo bem?'); await a.cliente('oi');
+  assert.strictEqual(a.enviadas.length, 0); // conversa comum do dono não vira prospecção
 
   // quem já jogou: nem a abertura registra, só avisa o dono
   jogo.on = true; a = montar([]);
