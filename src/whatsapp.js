@@ -24,6 +24,7 @@ const { Bot } = require('./game');
 const { criarVigia } = require('./castigo_wa');
 const { criarBoasVindas } = require('./boasvindas');
 const { criarVendas } = require('./vendas/vendas');
+const { criarMembros } = require('./vendas/membros');
 const { Grupos } = require('./grupos');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'dados');
@@ -557,6 +558,12 @@ async function enviarLote(sock, respostas) {
   }
 }
 
+// quem está em qualquer grupo do bot (menos o dono) não conversa com o atendente de vendas
+const membrosDeGrupos = criarMembros({
+  listarGrupos: async () => (sockAtual ? Object.values(await sockAtual.groupFetchAllParticipating()) : []),
+  ehDono: (formas) => grupos.ehDono(formas),
+});
+
 // atendente de vendas do Estúdio Digital (só conversas privadas; desligado se VENDAS_ATIVO != sim)
 const vendas = criarVendas({
   dataDir: DATA_DIR,
@@ -568,6 +575,7 @@ const vendas = criarVendas({
   bloqueado: async (jid) => {
     if (bot.jogos.jaJogou([jid])) return true;
     if (!sockAtual) return false;
+    if (await membrosDeGrupos.estaEmGrupo([jid])) return true;
     for (const c of bot.jogos.gruposQueJogaram()) {
       const formas = await participanteDe(sockAtual, c, jid);
       if (bot.jogos.jaJogou(formas)) { bot.jogos.registrarJaJogou(c, formas); return true; }
