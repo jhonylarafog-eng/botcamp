@@ -712,17 +712,18 @@ async function espelhoTentar(sock, chatId, comando, maxMs = 45_000, parar = fals
   store.data.espelho = [...(store.data.espelho || []), reg].slice(-40);
   store.salvarAgora();
   console.log(`[espelho] ${comando} → ${e.itens.length} mensagem(ns)`);
-  e.itens.forEach((it, i) => console.log(`[espelho] #${i + 1} de=${it.de} nome=${it.nome} bot=${it.bot} imagem=${it.imagem}${it.arquivo ? ' arquivo=' + it.arquivo : ''} menc=${JSON.stringify(it.menc)}\n${it.texto}\n[espelho] fim #${i + 1}`));
+  e.itens.forEach((it, i) => console.log(`[espelho] #${i + 1} de=${it.de} nome=${it.nome} bot=${it.bot} imagem=${it.imagem}${it.arquivo ? ' arquivo=' + it.arquivo : ''} menc=${JSON.stringify(it.menc)}\n[espelho] txt#${i + 1}: ${it.texto.replace(/\n/g, ' ⏎ ')}`));
   return e.itens;
 }
 async function espelhoRodar(sock, chatId, comando, chaveMsg, descobrir = false) {
   if (espelhos.has(chatId)) return;
   let itens = [];
   if (descobrir) {
-    for (const c of ['/menu', '!menu', '.menu', '/comandos', '/ajuda']) {
+    // o outro bot responde "/comandos" com um menu de números: abre o menu e responde 9 (listar todos) e cada categoria
+    for (const c of ['/comandos', '9', '2', '1', '3', '4']) {
       itens = await espelhoTentar(sock, chatId, c, 25_000, true);
-      if (itens.some((it) => it.bot)) break;
-      await dormir(15_000);
+      if (!itens.some((it) => it.bot)) break;
+      await dormir(8_000);
     }
   } else {
     itens = await espelhoTentar(sock, chatId, comando);
