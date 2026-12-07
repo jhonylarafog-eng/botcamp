@@ -672,11 +672,17 @@ async function apagarDeMutado(sock, chatId, m) {
 
 // ---------- espelho: copia o que OUTRO bot responde a um comando (só números de jogo: ranking, perfil...) ----------
 // O dono manda "/espelhar <comando do outro bot>" no grupo; o bot digita o comando e guarda tudo o que os outros mandarem em seguida.
+// "/descobrir" tenta poucos comandos de menu/ajuda (espaçados) até algum bot responder, pra descobrir os comandos dele.
 const espelhos = new Map(); // chatId -> { comando, inicio, ultima, itens }
+const limpo = (x) => String(x || '').split('@')[0].split(':')[0];
 async function espelhoColher(sock, chatId, senderId, m, text, temImagem) {
   const e = espelhos.get(chatId);
   if (!e || m.key.fromMe) return;
   const item = { de: String(senderId), nome: m.pushName || '', texto: String(text || '').slice(0, 4000), imagem: !!temImagem, menc: extrair(m.message).mentions || [] };
+  try {
+    const ign = new Set((store.data.ignorados || []).map(String));
+    item.bot = [senderId, ...(await participanteDe(sock, chatId, senderId))].some((f) => ign.has(limpo(f)));
+  } catch (err) { item.bot = false; }
   if (temImagem && e.itens.length < 40) {
     try {
       const buffer = await downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
@@ -689,13 +695,16 @@ async function espelhoColher(sock, chatId, senderId, m, text, temImagem) {
   if (e.itens.length < 40) e.itens.push(item);
   e.ultima = Date.now();
 }
-async function espelhoRodar(sock, chatId, comando, chaveMsg) {
-  if (espelhos.has(chatId)) return;
+// digita o comando e espera a resposta (até maxMs; fecha 12s depois da última mensagem; com parar, fecha 7s depois da 1ª resposta de bot)
+async function espelhoTentar(sock, chatId, comando, maxMs = 45_000, parar = false) {
   const e = { comando, inicio: Date.now(), ultima: 0, itens: [] };
   espelhos.set(chatId, e);
   try {
     lembrarEnviado(await sock.sendMessage(chatId, { text: comando }));
-    while (Date.now() - e.inicio < 45_000 && !(e.itens.length && Date.now() - e.ultima > 12_000)) await dormir(1000);
+    while (Date.now() - e.inicio < maxMs) {
+      if (e.itens.length && Date.now() - e.ultima > (parar ? 7_000 : 12_000)) break;
+      await dormir(1000);
+    }
   } finally {
     espelhos.delete(chatId);
   }
@@ -703,8 +712,22 @@ async function espelhoRodar(sock, chatId, comando, chaveMsg) {
   store.data.espelho = [...(store.data.espelho || []), reg].slice(-40);
   store.salvarAgora();
   console.log(`[espelho] ${comando} → ${e.itens.length} mensagem(ns)`);
-  e.itens.forEach((it, i) => console.log(`[espelho] #${i + 1} de=${it.de} nome=${it.nome} imagem=${it.imagem}${it.arquivo ? ' arquivo=' + it.arquivo : ''} menc=${JSON.stringify(it.menc)}\n${it.texto}\n[espelho] fim #${i + 1}`));
-  try { await sock.sendMessage(chatId, { react: { text: e.itens.length ? '✅' : '❌', key: chaveMsg } }); } catch (err) { /* sem reação, tudo bem */ }
+  e.itens.forEach((it, i) => console.log(`[espelho] #${i + 1} de=${it.de} nome=${it.nome} bot=${it.bot} imagem=${it.imagem}${it.arquivo ? ' arquivo=' + it.arquivo : ''} menc=${JSON.stringify(it.menc)}\n${it.texto}\n[espelho] fim #${i + 1}`));
+  return e.itens;
+}
+async function espelhoRodar(sock, chatId, comando, chaveMsg, descobrir = false) {
+  if (espelhos.has(chatId)) return;
+  let itens = [];
+  if (descobrir) {
+    for (const c of ['/menu', '!menu', '.menu', '/comandos', '/ajuda']) {
+      itens = await espelhoTentar(sock, chatId, c, 25_000, true);
+      if (itens.some((it) => it.bot)) break;
+      await dormir(15_000);
+    }
+  } else {
+    itens = await espelhoTentar(sock, chatId, comando);
+  }
+  try { await sock.sendMessage(chatId, { react: { text: itens.length ? '✅' : '❌', key: chaveMsg } }); } catch (err) { /* sem reação, tudo bem */ }
 }
 
 async function processar(sock, m) {
@@ -856,11 +879,12 @@ async function processar(sock, m) {
     } catch (e) { membros = []; }
   }
   // /espelhar <comando do outro bot>: só o dono do bot
-  if (comando && /^\S{1}espelhar(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}(espelhar|descobrir)(\s|$)/i.test(semAcento)) {
+    const descobrir = /^\S{1}descobrir/i.test(semAcento);
     const alvoCmd = text.trim().replace(/^\S+\s*/, '').trim();
     const ids = [senderId, ...(await participanteDe(sock, chatId, senderId))];
     if (m.key.fromMe || bot.jogos.ehDono(ids)) {
-      if (alvoCmd) espelhoRodar(sock, chatId, alvoCmd, m.key).catch((e) => console.error('[espelho] erro:', e.message));
+      if (alvoCmd || descobrir) espelhoRodar(sock, chatId, alvoCmd, m.key, descobrir).catch((e) => console.error('[espelho] erro:', e.message));
     }
     return;
   }
