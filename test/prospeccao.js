@@ -125,7 +125,7 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   await a.dono('Opa, boa tarde, tudo bem?');
   assert.strictEqual(a.enviadas.length, 0); assert.ok(a.avisos[0].includes('Abordagem iniciada'));
   await a.cliente('Boa tarde!');
-  assert.ok(a.sistemas[0].includes('só mandou uma saudação') && a.sistemas[0].includes('motion = motion de empreendimento') && !a.sistemas[0].includes('sem arquivo'));
+  assert.ok(a.sistemas[0].includes('só mandou uma saudação') && a.sistemas[0].includes('Você tem algo em mente') && a.sistemas[0].includes('motion = motion de empreendimento') && !a.sistemas[0].includes('sem arquivo'));
   assert.deepStrictEqual(a.enviadas.slice(1), ['[video]', '[imagem]']); // cada exemplo uma vez; sem arquivo não vai
   await a.cliente('gostei do primeiro');
   assert.ok(!a.sistemas[1].includes('motion = ') && !a.sistemas[1].includes('sala = ')); // já enviados não são oferecidos de novo
