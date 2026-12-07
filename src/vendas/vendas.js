@@ -374,7 +374,9 @@ function criarVendas(opcoes = {}) {
   // ---------- envio "humanizado" ----------
   // exemplos prontos (imagem/vídeo do dono) que ainda não foram mandados pra essa pessoa
   const exemplos = prospec ? carregarExemplos(env.EXEMPLOS_DIR || path.join(__dirname, 'exemplos')) : [];
-  const exemplosLivres = (chat) => exemplos.filter((e) => !(chat.exemplosEnviados || []).includes(e.chave));
+  // ramo conhecido (cadastro): só os exemplos dele; ramo desconhecido: o atendente escolhe pela [ramo] de cada um
+  const exemplosLivres = (chat) => exemplos.filter((e) => !(chat.exemplosEnviados || []).includes(e.chave)
+    && (!chat.perfil || (chat.perfil.imobiliario ? e.ramo === 'imobiliario' : e.ramo === 'geral')));
   async function enviarExemplo(sock, jid, chat, chave) {
     const e = exemplosLivres(chat).find((x) => x.chave === chave);
     if (!e) return;

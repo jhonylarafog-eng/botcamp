@@ -14,6 +14,7 @@ function carregarExemplos(dir) {
         chave: String(e.chave),
         arquivo: path.join(dir, e.arquivo),
         tipo: /\.(mp4|mov|webm)$/i.test(e.arquivo) ? 'video' : 'imagem',
+        ramo: e.ramo === 'geral' ? 'geral' : 'imobiliario',
         descricao: String(e.descricao || e.chave),
         legenda: String(e.legenda || ''),
       }));

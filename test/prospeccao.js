@@ -125,10 +125,21 @@ const OI = 'Oi! Posso fazer um teste sem custo?';
   await a.dono('Opa, boa tarde, tudo bem?');
   assert.strictEqual(a.enviadas.length, 0); assert.ok(a.avisos[0].includes('Abordagem iniciada'));
   await a.cliente('Boa tarde!');
-  assert.ok(a.sistemas[0].includes('só mandou uma saudação') && a.sistemas[0].includes('Você tem algo em mente') && a.sistemas[0].includes('visualização única') && a.sistemas[0].includes('motion = motion de empreendimento') && !a.sistemas[0].includes('sem arquivo'));
+  assert.ok(a.sistemas[0].includes('só mandou uma saudação') && a.sistemas[0].includes('Você tem algo em mente') && a.sistemas[0].includes('visualização única') && a.sistemas[0].includes('motion [ramo: imobiliario] = motion de empreendimento') && !a.sistemas[0].includes('sem arquivo'));
   assert.deepStrictEqual(a.enviadas, ['Oi, boa tarde! Aqui é do Estúdio Digital...', '[video]', '[imagem]', 'Isso é só um exemplo. Algum te interessa?']); // na ordem escrita; cada exemplo uma vez; sem arquivo não vai
   await a.cliente('gostei do primeiro');
-  assert.ok(!a.sistemas[1].includes('motion = ') && !a.sistemas[1].includes('sala = ')); // já enviados não são oferecidos de novo
+  assert.ok(!a.sistemas[1].includes('motion [ramo') && !a.sistemas[1].includes('sala [ramo')); // já enviados não são oferecidos de novo
+  // ramo: cadastro imobiliário vê só exemplos imobiliários; outro ramo vê só os gerais
+  fs.writeFileSync(path.join(dirEx, 'promo.mp4'), 'x');
+  fs.writeFileSync(path.join(dirEx, 'exemplos.json'), JSON.stringify([{ chave: 'motion', arquivo: 'motion.mp4', ramo: 'imobiliario', descricao: 'motion de empreendimento' }, { chave: 'promo', arquivo: 'promo.mp4', ramo: 'geral', descricao: 'video de divulgacao' }]));
+  a = montar(['Oi!'], { EXEMPLOS_DIR: dirEx, VENDAS_CONTATOS: CT });
+  await a.dono('Opa, boa tarde, tudo bem?', '554599461646@s.whatsapp.net'); await a.cliente('oi', '554599461646@s.whatsapp.net');
+  assert.ok(a.sistemas[0].includes('motion [ramo: imobiliario]') && !a.sistemas[0].includes('promo [ramo') && a.sistemas[0].includes('IMOBILIÁRIO'));
+  a = montar(['Oi!'], { EXEMPLOS_DIR: dirEx, VENDAS_CONTATOS: CT });
+  await a.dono('Opa, boa tarde, tudo bem?', '5545991440115@s.whatsapp.net'); await a.cliente('oi', '5545991440115@s.whatsapp.net');
+  assert.ok(a.sistemas[0].includes('promo [ramo: geral]') && !a.sistemas[0].includes('motion [ramo') && a.sistemas[0].includes('NÃO é do ramo imobiliário'));
+  a = montar(['Oi!'], { EXEMPLOS_DIR: dirEx }); await a.dono('Opa, boa tarde, tudo bem?'); await a.cliente('oi');
+  assert.ok(a.sistemas[0].includes('ainda não é conhecido') && a.sistemas[0].includes('motion [ramo') && a.sistemas[0].includes('promo [ramo')); // sem cadastro: o atendente decide
   a = montar(['Oi!'], { EXEMPLOS_DIR: dirEx }); await a.dono('Opa, boa tarde, tudo bem?'); await a.dono('/parar'); await a.cliente('oi');
   assert.strictEqual(a.enviadas.length, 0); // /parar cancela
   a = montar(['Oi!']); await a.dono('Opa, boa tarde, tudo bem?'); await a.cliente('oi');
