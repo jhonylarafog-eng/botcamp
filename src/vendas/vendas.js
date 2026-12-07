@@ -681,7 +681,19 @@ function criarVendas(opcoes = {}) {
     chat.respostasDia += 1;
     salvar();
 
-    if (texto) {
+    const temExemplo = acoes.some((a) => a.tipo === 'EXEMPLO');
+    if (temExemplo) {
+      // texto e exemplos na ordem em que o atendente escreveu (a tag fica no ponto onde o exemplo deve chegar)
+      const partes = resposta.split(/\[\[EXEMPLO\|([^\]]*)\]\]/);
+      let mandadosEx = 0;
+      for (let i = 0; i < partes.length; i++) {
+        try {
+          if (i % 2 === 0) { const t = tirarMarcacoes(partes[i]).texto; if (t) { await enviar(sock, jid, t); chat.ultimaRespostaBot = agora().getTime(); salvar(); } }
+          else if (mandadosEx++ < 4) await enviarExemplo(sock, jid, chat, partes[i].trim());
+        } catch (e) { log.error('[vendas] falha ao enviar:', e.message); }
+      }
+      acoes = acoes.filter((a) => a.tipo !== 'EXEMPLO');
+    } else if (texto) {
       try {
         await enviar(sock, jid, texto);
         chat.ultimaRespostaBot = agora().getTime();
@@ -691,12 +703,7 @@ function criarVendas(opcoes = {}) {
 
     if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); chat.pixEnviado = true; salvar(); }
 
-    let mandados = 0;
     for (const a of acoes) {
-      if (a.tipo === 'EXEMPLO') {
-        if (mandados++ < 4) { try { await enviarExemplo(sock, jid, chat, a.motivo); } catch (e) { log.error('[vendas] falha ao enviar exemplo:', e.message); } }
-        continue;
-      }
       if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }
       if (a.tipo === 'TESTE') {
         chat.fase = 'aguardando_teste'; salvar();
