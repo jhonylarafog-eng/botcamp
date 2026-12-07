@@ -719,8 +719,8 @@ async function espelhoRodar(sock, chatId, comando, chaveMsg, descobrir = false) 
   if (espelhos.has(chatId)) return;
   let itens = [];
   if (descobrir) {
-    // o outro bot responde "/comandos" com um menu de números: abre o menu e responde 9 (listar todos) e cada categoria
-    for (const c of ['/comandos', '9', '2', '1', '3', '4']) {
+    // comandos do outro bot (vistos no grupo): /ranking, /perfil, /carreira
+    for (const c of ['/ranking', '/carreira', '/perfil']) {
       itens = await espelhoTentar(sock, chatId, c, 25_000, true);
       if (!itens.some((it) => it.bot)) break;
       await dormir(8_000);
