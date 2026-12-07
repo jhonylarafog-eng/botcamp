@@ -257,26 +257,35 @@ async function participanteDe(sock, chatId, id) {
 // "Aguardando mensagem...": o aparelho da pessoa guarda uma sessão de criptografia antiga com o bot e não abre o que ele manda.
 // Antes de mandar um privado de jogo, o bot busca uma sessão NOVA com a pessoa (o aparelho sempre consegue abrir a 1ª mensagem
 // de uma sessão nova). Não repete pra mesma pessoa em menos de 20s, pra não trocar de sessão no meio de uma sequência de mensagens.
-const sessaoRenovada = new Map();
+const sessaoRenovada = new Map(); // jid -> { em, ok }
+// devolve true se a sessão foi renovada (ou já foi há pouco), false se o WhatsApp recusou (ex.: bad-request)
 async function sessaoNova(sock, jid) {
   const agora = Date.now();
-  if (agora - (sessaoRenovada.get(jid) || 0) < 20_000) return;
-  sessaoRenovada.set(jid, agora);
+  const antes = sessaoRenovada.get(jid);
+  if (antes && agora - antes.em < 20_000) return antes.ok;
+  const reg = { em: agora, ok: false };
+  sessaoRenovada.set(jid, reg);
   if (sessaoRenovada.size > 500) sessaoRenovada.delete(sessaoRenovada.keys().next().value);
   try {
     await Promise.race([
       sock.assertSessions([jid], true),
       new Promise((_, no) => setTimeout(() => no(new Error('tempo esgotado')), 8000)),
     ]);
+    reg.ok = true;
   } catch (e) {
-    console.error('Não consegui renovar a sessão do privado:', e.message);
+    console.error(`Não consegui renovar a sessão do privado (${String(jid).split('@')[1]}):`, e.message);
   }
+  return reg.ok;
 }
 
-async function jidPrivado(sock, chatId, id) {
-  const formas = await participanteDe(sock, chatId, id);
-  const tel = formas.find((f) => String(f).endsWith('@s.whatsapp.net'));
-  return String(tel || id).replace(/:\d+@/, '@');
+// onde mandar o privado, em ordem: primeiro o id interno (@lid), que é como o WhatsApp atual conversa com a pessoa
+// (o número de telefone costuma dar "bad-request" na troca de chaves e a pessoa vê "Aguardando mensagem"); depois o número.
+async function jidsPrivado(sock, chatId, id) {
+  const formas = (await participanteDe(sock, chatId, id)).map((f) => String(f).replace(/:\d+@/, '@'));
+  const lid = formas.filter((f) => f.endsWith('@lid'));
+  const tel = formas.filter((f) => f.endsWith('@s.whatsapp.net'));
+  const lista = [...new Set([...lid, ...tel])];
+  return lista.length ? lista : [String(id).replace(/:\d+@/, '@')];
 }
 
 // ---------- grupos autorizados ----------
@@ -511,10 +520,28 @@ async function enviarLote(sock, respostas) {
       if (r.privadoPara) {
         // mensagem no privado de um jogador; se não conseguir, avisa no grupo
         try {
-          const alvo = r.destino || await jidPrivado(sock, r.chatId, r.privadoPara);
-          await sessaoNova(sock, alvo);
-          lembrarEnviado(await sock.sendMessage(alvo, { text: r.text }));
-          console.log('[jogos] privado enviado' + (r.destino ? ' (no chat do jogador)' : ''));
+          const candidatos = r.destino ? [r.destino] : await jidsPrivado(sock, r.chatId, r.privadoPara);
+          let enviado = false;
+          let ultimoErro = null;
+          for (let k = 0; k < candidatos.length && !enviado; k++) {
+            const alvo = candidatos[k];
+            const sessaoOk = await sessaoNova(sock, alvo);
+            if (!sessaoOk && k < candidatos.length - 1) continue; // esse endereço foi recusado: tenta o próximo
+            try {
+              lembrarEnviado(await sock.sendMessage(alvo, { text: r.text }));
+              enviado = true;
+              console.log(`[jogos] privado enviado (${r.destino ? 'no chat do jogador' : String(alvo).split('@')[1]}${sessaoOk ? '' : ', sessão não renovada'})`);
+            } catch (e) { ultimoErro = e; }
+          }
+          for (const alvo of candidatos) { // nenhum endereço aceitou renovar a sessão: tenta mandar mesmo assim, na ordem
+            if (enviado) break;
+            try {
+              lembrarEnviado(await sock.sendMessage(alvo, { text: r.text }));
+              enviado = true;
+              console.log(`[jogos] privado enviado (${String(alvo).split('@')[1]}, sem renovar sessão)`);
+            } catch (e) { ultimoErro = e; }
+          }
+          if (!enviado) throw ultimoErro || new Error('sem endereço pra mandar');
           await new Promise((ok) => setTimeout(ok, 700)); // sem rajada de privados
         } catch (e) {
           console.error('Não consegui mandar no privado:', e.message);
