@@ -670,6 +670,43 @@ async function apagarDeMutado(sock, chatId, m) {
   }
 }
 
+// ---------- espelho: copia o que OUTRO bot responde a um comando (só números de jogo: ranking, perfil...) ----------
+// O dono manda "/espelhar <comando do outro bot>" no grupo; o bot digita o comando e guarda tudo o que os outros mandarem em seguida.
+const espelhos = new Map(); // chatId -> { comando, inicio, ultima, itens }
+async function espelhoColher(sock, chatId, senderId, m, text, temImagem) {
+  const e = espelhos.get(chatId);
+  if (!e || m.key.fromMe) return;
+  const item = { de: String(senderId), nome: m.pushName || '', texto: String(text || '').slice(0, 4000), imagem: !!temImagem, menc: extrair(m.message).mentions || [] };
+  if (temImagem && e.itens.length < 40) {
+    try {
+      const buffer = await downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+      const dir = path.join(DATA_DIR, 'espelho');
+      fs.mkdirSync(dir, { recursive: true });
+      item.arquivo = path.join(dir, `${Date.now()}-${e.itens.length}.jpg`);
+      fs.writeFileSync(item.arquivo, buffer);
+    } catch (err) { item.erro = err.message; }
+  }
+  if (e.itens.length < 40) e.itens.push(item);
+  e.ultima = Date.now();
+}
+async function espelhoRodar(sock, chatId, comando, chaveMsg) {
+  if (espelhos.has(chatId)) return;
+  const e = { comando, inicio: Date.now(), ultima: 0, itens: [] };
+  espelhos.set(chatId, e);
+  try {
+    lembrarEnviado(await sock.sendMessage(chatId, { text: comando }));
+    while (Date.now() - e.inicio < 45_000 && !(e.itens.length && Date.now() - e.ultima > 12_000)) await dormir(1000);
+  } finally {
+    espelhos.delete(chatId);
+  }
+  const reg = { em: new Date().toISOString(), chatId, comando, itens: e.itens };
+  store.data.espelho = [...(store.data.espelho || []), reg].slice(-40);
+  store.salvarAgora();
+  console.log(`[espelho] ${comando} → ${e.itens.length} mensagem(ns)`);
+  e.itens.forEach((it, i) => console.log(`[espelho] #${i + 1} de=${it.de} nome=${it.nome} imagem=${it.imagem}${it.arquivo ? ' arquivo=' + it.arquivo : ''} menc=${JSON.stringify(it.menc)}\n${it.texto}\n[espelho] fim #${i + 1}`));
+  try { await sock.sendMessage(chatId, { react: { text: e.itens.length ? '✅' : '❌', key: chaveMsg } }); } catch (err) { /* sem reação, tudo bem */ }
+}
+
 async function processar(sock, m) {
   if (!m.message) {
     // foto/vídeo em visualização única mandado pelo celular do dono chega ao bot sem conteúdo, só com o aviso
@@ -776,6 +813,7 @@ async function processar(sock, m) {
 
   const { text, temImagem, mentions, quoted } = extrair(m.message);
   if (!text && !temImagem) return;
+  if (espelhos.has(chatId)) espelhoColher(sock, chatId, senderId, m, text, temImagem).catch(() => {});
 
   // castigo: se alguém mandar o comando do outro bot pra dar admin a quem está de castigo, a gente tira de volta
   vigiarDarAdmin(sock, { chatId, text, mentions, quoted });
@@ -816,6 +854,15 @@ async function processar(sock, m) {
         .filter((p) => ![p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => eu.has(lim(f))))
         .map((p) => ({ id: p.id, formas: [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean) }));
     } catch (e) { membros = []; }
+  }
+  // /espelhar <comando do outro bot>: só o dono do bot
+  if (comando && /^\S{1}espelhar(\s|$)/i.test(semAcento)) {
+    const alvoCmd = text.trim().replace(/^\S+\s*/, '').trim();
+    const ids = [senderId, ...(await participanteDe(sock, chatId, senderId))];
+    if (m.key.fromMe || bot.jogos.ehDono(ids)) {
+      if (alvoCmd) espelhoRodar(sock, chatId, alvoCmd, m.key).catch((e) => console.error('[espelho] erro:', e.message));
+    }
+    return;
   }
   const respostas = bot.handle({
     chatId, senderId, senderName: m.pushName, text, isAdmin, membros,
