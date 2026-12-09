@@ -27,18 +27,28 @@ async function main() {
     log("sem sessao salva.");
     return;
   }
-  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const browser = await chromium.launch({
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--disable-features=FedCm,FedCmIdpSigninStatus,FedCmIframeSupport,IdentityConsentDialog",
+    ],
+  });
   const ctx = await browser.newContext({ storageState: STATE_PATH, viewport: { width: 900, height: 600 } });
   const page = await ctx.newPage();
 
   log("abrindo home do flow primeiro...");
   await page.goto(FLOW_URL, { waitUntil: "domcontentloaded", timeout: 60000 }).catch((e) => log("goto home:", e.message));
   await wait(5000);
+  await page.keyboard.press("Escape").catch(() => {});
+  await wait(500);
   await dumpShot(page, "home");
 
   log("agora navegando para o projeto especifico...");
   await page.goto(PROJECT_URL, { waitUntil: "domcontentloaded", timeout: 60000 }).catch((e) => log("goto projeto:", e.message));
   await wait(6000);
+  await page.keyboard.press("Escape").catch(() => {});
+  await wait(500);
   await dumpShot(page, "projeto");
 
   await browser.close().catch(() => {});
