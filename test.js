@@ -46,10 +46,7 @@ async function main() {
   const page = await context.newPage();
 
   // 1) Abre a tela de login do Google, voltando para o Flow depois.
-  await page.goto(
-    "https://accounts.google.com/ServiceLogin?continue=" + encodeURIComponent(FLOW_URL),
-    { waitUntil: "domcontentloaded", timeout: 60000 }
-  );
+  await page.goto("https://accounts.google.com/", { waitUntil: "domcontentloaded", timeout: 60000 });
   await wait(2500);
   await snapshot(page, "1 tela de login");
 
