@@ -25,6 +25,10 @@ async function snapshot(page, label) {
     log("titulo:", title);
     log("texto:", text);
     log("botoes:", JSON.stringify(buttons));
+    const inputs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("input")).map((i) => `${i.type}|${i.name}|${i.id}|${i.autocomplete}`)
+    );
+    log("inputs:", JSON.stringify(inputs));
   } catch (e) {
     log(`snapshot falhou (${label}):`, e.message);
   }
@@ -52,8 +56,12 @@ async function main() {
 
   // 2) E-mail
   try {
-    await page.fill('input[type="email"]', EMAIL, { timeout: 15000 });
-    await page.click("#identifierNext", { timeout: 15000 });
+    const emailBox = page
+      .locator('input[type="email"], #identifierId, input[name="identifier"], input[autocomplete="username"]')
+      .first();
+    await emailBox.waitFor({ state: "visible", timeout: 30000 });
+    await emailBox.fill(EMAIL);
+    await page.getByRole("button", { name: /avan|next/i }).first().click({ timeout: 15000 });
   } catch (e) {
     log("falha ao preencher e-mail:", e.message);
   }
@@ -64,13 +72,13 @@ async function main() {
   let loggedIn = false;
   for (let i = 0; i < PASSWORDS.length; i++) {
     try {
-      await page.waitForSelector('input[type="password"]', { timeout: 15000 });
+      await page.waitForSelector('input[type="password"], input[name="Passwd"]', { state: "visible", timeout: 20000 });
     } catch {
       log("campo de senha nao apareceu (provavel desafio/captcha/verificacao antes da senha)");
       break;
     }
-    await page.fill('input[type="password"]', PASSWORDS[i]);
-    await page.click("#passwordNext");
+    await page.locator('input[type="password"], input[name="Passwd"]').first().fill(PASSWORDS[i]);
+    await page.getByRole("button", { name: /avan|next/i }).first().click();
     await wait(5000);
     await snapshot(page, `3 depois da senha candidata ${i + 1}`);
     const url = page.url();
