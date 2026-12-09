@@ -10,18 +10,24 @@ if [ -z "$CHROME" ]; then
 fi
 echo "[BOOT] chrome encontrado em: $CHROME"
 
+mkdir -p /data/profile
+
 echo "[BOOT] iniciando Xvfb"
 Xvfb :99 -screen 0 1366x800x24 >/tmp/xvfb.log 2>&1 &
 sleep 2
 
-echo "[BOOT] iniciando Chrome em :99 com CDP em 127.0.0.1:9222"
-mkdir -p /tmp/profile
+START_URL="https://labs.google/fx/tools/flow"
+if [ -f /data/state.json ]; then
+  echo "[BOOT] sessao ja salva encontrada; nao abro tela de login de novo"
+fi
+
+echo "[BOOT] iniciando Chrome em :99 com CDP em 127.0.0.1:9222 (perfil persistente em /data/profile)"
 DISPLAY=:99 "$CHROME" \
   --no-sandbox --disable-gpu --disable-dev-shm-usage \
-  --user-data-dir=/tmp/profile --no-first-run --no-default-browser-check \
+  --user-data-dir=/data/profile --no-first-run --no-default-browser-check \
   --window-size=1366,800 --window-position=0,0 \
   --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
-  "https://accounts.google.com/" >/tmp/chrome.log 2>&1 &
+  "$START_URL" >/tmp/chrome.log 2>&1 &
 sleep 3
 
 echo "[BOOT] iniciando x11vnc"
@@ -31,13 +37,13 @@ sleep 1
 echo "[BOOT] iniciando websockify/noVNC na porta $PORT"
 websockify --web=/usr/share/novnc "0.0.0.0:${PORT:-6080}" localhost:5900 >/tmp/websockify.log 2>&1 &
 
-echo "[BOOT] preparando o observador da sessao (playwright + watch.js)"
+echo "[BOOT] preparando o mapeador da sessao (playwright + map.js)"
 mkdir -p /app && cd /app
 echo '{"name":"w","type":"module","dependencies":{"playwright":"1.49.1"}}' > package.json
 npm install --omit=dev --silent >/tmp/npm.log 2>&1 || tail -40 /tmp/npm.log
-curl -fsSL "$WATCH_URL" -o watch.js
-echo "[BOOT] rodando watch.js"
-node watch.js
+curl -fsSL "$WATCH_URL" -o map.js
+echo "[BOOT] rodando map.js"
+node map.js
 
-echo "[BOOT] watch.js terminou; mantendo container vivo"
+echo "[BOOT] map.js terminou; mantendo container vivo"
 tail -f /dev/null
