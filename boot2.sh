@@ -37,13 +37,13 @@ sleep 1
 echo "[BOOT] iniciando websockify/noVNC na porta $PORT"
 websockify --web=/usr/share/novnc "0.0.0.0:${PORT:-6080}" localhost:5900 >/tmp/websockify.log 2>&1 &
 
-echo "[BOOT] preparando o mapeador da sessao (playwright + map.js)"
+echo "[BOOT] preparando o script (playwright + script alvo)"
 mkdir -p /app && cd /app
 echo '{"name":"w","type":"module","dependencies":{"playwright":"1.49.1"}}' > package.json
 npm install --omit=dev --silent >/tmp/npm.log 2>&1 || tail -40 /tmp/npm.log
-curl -fsSL "$WATCH_URL" -o map.js
-echo "[BOOT] rodando map.js"
-node map.js
+curl -fsSL "$WATCH_URL" -o script.js
+echo "[BOOT] rodando script.js"
+node script.js
 
-echo "[BOOT] map.js terminou; mantendo container vivo"
+echo "[BOOT] script.js terminou; mantendo container vivo"
 tail -f /dev/null
