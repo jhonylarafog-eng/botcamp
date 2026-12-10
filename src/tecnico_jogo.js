@@ -12,7 +12,6 @@ const TEMPO_ESCOLHA = 300_000; // 5 min pra todo mundo montar a sua parte
 const TEMPO_LANCE = 7_000; // pausa entre um lance e outro
 const TIMES = [{ nome: 'Azul', emoji: '🔵' }, { nome: 'Vermelho', emoji: '🔴' }];
 const NUM = ['1️⃣', '2️⃣', '3️⃣'];
-const sinal = (v) => (v > 0 ? `+${v} ✅` : v < 0 ? `${v} ⚠️` : '0 ➖');
 
 module.exports = {
   textoLobbyTecnico(n) {
@@ -84,34 +83,18 @@ module.exports = {
     const esc = time.esc;
     const cab = `${T.SETOR[s].emoji} *${T.SETOR[s].nome}*`;
     if (passo.p === 'tatica') {
-      const linhas = T.TATICAS[s].map((t, k) => {
-        const dicas = T.SETORES.filter((o) => o !== s && esc[o] && esc[o].tatica).map((o) => {
-          const [a, b] = T.SETORES.indexOf(o) < T.SETORES.indexOf(s) ? [o, s] : [s, o];
-          const ta = a === s ? t.id : esc[a].tatica;
-          const tb = b === s ? t.id : esc[b].tatica;
-          return `${T.SETOR[o].nome.toLowerCase()} do time: ${sinal(T.valorPar(`${a}+${b}`, ta, tb))}`;
-        });
-        return `${NUM[k]} *${t.nome}* — ${t.desc}${dicas.length ? `\n     🧩 ${dicas.join(' · ')}` : ''}`;
-      });
-      return `${cab} — escolha a *TÁTICA*:\n\n${linhas.join('\n')}\n\n${this.tecnicoColegas(g, p)}Responda com o número (1, 2 ou 3).`;
+      const linhas = T.TATICAS[s].map((t, k) => `${NUM[k]} *${t.nome}* — ${t.desc}`);
+      return `${cab} — escolha a *TÁTICA*:\n\n${linhas.join('\n')}\n\n` +
+        `🤫 O seu time não vê o que você escolhe, e você não vê o deles. Combinem *conversando* (ou vão na sorte!).\n\nResponda com o número (1, 2 ou 3).`;
     }
     const tat = esc[s].tatica;
     const nomeTat = T.tatica(s, tat).nome;
     const linhas = g.oferta[p.time][s].map((idx, k) => {
       const j = T.JOGADORES[idx];
       const a = T.ARQ[s][j.a];
-      return `${NUM[k]} *${j.n}* (${j.o}) — ${a.nome}: ${a.desc}\n     encaixe com "${nomeTat}": ${sinal(a.afin[tat])}`;
+      return `${NUM[k]} *${j.n}* (${j.o}) — ${a.nome}: ${a.desc}`;
     });
     return `${cab} — tática: *${nomeTat}*. Agora escolha o *JOGADOR*:\n\n${linhas.join('\n')}\n\nResponda com o número (1, 2 ou 3).`;
-  },
-
-  // o que os colegas de time já escolheram (só quem fechou o setor)
-  tecnicoColegas(g, p) {
-    const t = g.times[p.time];
-    const feitos = T.SETORES.filter((s) => !p.setores.includes(s) && t.esc[s] && t.esc[s].jogador !== undefined);
-    if (!feitos.length) return '';
-    const linhas = feitos.map((s) => `• ${T.SETOR[s].nome}: *${T.tatica(s, t.esc[s].tatica).nome}* com ${T.JOGADORES[t.esc[s].jogador].n}`);
-    return `👥 *Seu time já escolheu:*\n${linhas.join('\n')}\n\n`;
   },
 
   // ---------- escolhas ----------
@@ -131,10 +114,6 @@ module.exports = {
       return rs;
     }
     const j = T.JOGADORES[esc.jogador];
-    const colegas = g.jogadores.filter((x) => x.time === p.time && x.id !== p.id);
-    for (const c of colegas) {
-      rs.push(this.dm(chatId, c.id, `📢 Seu time: o *${T.SETOR[passo.s].nome.toLowerCase()}* ficou com *${T.tatica(passo.s, esc.tatica).nome}* e ${j.n}.\n\n${c.i < c.fila.length ? this.tecnicoMenu(g, c) : ''}`.trim()));
-    }
     if (p.i < p.fila.length) {
       rs.push(...dm(`✅ ${T.SETOR[passo.s].nome.toLowerCase()} fechado: *${esc.tatica ? T.tatica(passo.s, esc.tatica).nome : ''}* com *${j.n}*.\n\nAgora o próximo setor:\n\n${this.tecnicoMenu(g, p)}`));
     } else {

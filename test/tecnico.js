@@ -94,6 +94,18 @@ function novo(seed = 11) {
   assert.match(h.txt(h.priv(um, '/escolher 9')), /só com o número/);
   assert.strictEqual(h.priv(id(99), '/escolher 1'), null, 'quem não joga não escolhe');
 
+  // ninguém vê o que os colegas escolheram, e o menu não entrega o que combina com o quê
+  {
+    const [x, y] = h.g().jogadores.filter((p) => p.time === 0);
+    const r1 = h.priv(x.id, '/escolher 1');
+    assert.doesNotMatch(h.txt(r1), /encaixe|combina|\+\d|⚠️/, 'o menu de jogador não mostra dica de encaixe');
+    const r2 = h.priv(x.id, '/escolher 1');
+    assert.ok(h.dms(r2).every((d) => d.privadoPara === x.id), 'nenhum colega recebe aviso da escolha');
+    assert.doesNotMatch(h.txt(h.priv(y.id, '/reenviar')), /já escolheu|Seu time:/);
+    assert.doesNotMatch(h.txt(h.priv(y.id, '/reenviar')), /🧩/);
+    x.i = 0; delete h.g().times[0].esc[x.setores[0]]; // volta o estado pra seguir o teste normal
+  }
+
   // todo mundo escolhe (tática 1, jogador 1) no privado; os colegas recebem aviso, o grupo só recebe a partida
   let ultimo = [];
   for (const p of h.g().jogadores) {
