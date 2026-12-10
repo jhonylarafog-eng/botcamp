@@ -9,6 +9,7 @@ const { usuario } = require('./castigo');
 const { PERGUNTAS, INDICES } = require('./quiz_dados');
 const { LUGARES } = require('./lugares_dados');
 const { PALAVRAS } = require('./desenho_dados');
+const TECNICO = require('./tecnico_jogo');
 
 const chave = (id) => String(id).split('@')[0].split(':')[0];
 const tag = (id) => `@${chave(id)}`;
@@ -21,11 +22,11 @@ const TEMPO_DIA = 120_000;
 const TEMPO_VEZ = 150_000;
 const TEMPO_DESENHO = 180_000; // tempo pra quem desenha mandar a imagem no privado
 const TEMPO_PALPITE = 90_000; // tempo pro grupo acertar depois que o desenho aparece
-const MAX = { cidade: 20, lugares: 12, desenho: 12 };
+const MAX = { cidade: 20, lugares: 12, desenho: 12, tecnico: 6 };
 // quais jogos estão ligados (um admin muda com /ligarjogo e /desligarjogo; a escolha fica salva)
-const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true, desenho: true };
-const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar', desenho: 'o Desenho' };
-const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares', desenho: 'desenho', gartic: 'desenho', desenhe: 'desenho', desenhar: 'desenho' };
+const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true, desenho: true, tecnico: true };
+const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar', desenho: 'o Desenho', tecnico: 'o Jogo do Técnico' };
+const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares', desenho: 'desenho', gartic: 'desenho', desenhe: 'desenho', desenhar: 'desenho', tecnico: 'tecnico', treinador: 'tecnico', jogodetecnico: 'tecnico' };
 const IDADE_MAX_JOGO = 4 * 3600_000; // jogo parado há mais que isso deixa de calar o atendente
 
 const PAPEIS = {
@@ -118,6 +119,7 @@ class Jogos {
       else if (g.tipo === 'cidade') rs = g.fase === 'noite' ? this.amanhecer(chatId, g) : g.fase === 'dia' ? this.apurar(chatId, g) : [];
       else if (g.tipo === 'lugares') rs = this.lugarTempo(chatId, g);
       else if (g.tipo === 'desenho') rs = this.desenhoTempo(chatId, g);
+      else if (g.tipo === 'tecnico') rs = g.fase === 'escolhendo' ? this.tecnicoTempo(chatId, g) : g.fase === 'partida' ? this.tecnicoLance(chatId, g) : [];
     } catch (e) {
       console.error('Erro no prazo do jogo:', e);
     }
@@ -258,9 +260,17 @@ class Jogos {
         push(this.abrirLobby(chatId, tipo, quem));
         return true;
       }
+      case 'tecnico': case 'treinador': {
+        if (!this.ativo('tecnico')) { say('🚫 O Jogo do Técnico está desativado por enquanto.'); return true; }
+        if (!admin) return soAdmin();
+        if (g) { say(this.jaTemJogo(g)); return true; }
+        const modo = parseInt((String(args).match(/[123]/) || [])[0], 10) || 3;
+        push(this.abrirLobby(chatId, 'tecnico', quem, modo));
+        return true;
+      }
       case 'entrar': {
         if (!g || g.fase !== 'inscricoes') { say('Não tem jogo com inscrições abertas agora.'); return true; }
-        push(this.entrarLobby(chatId, g, quem));
+        push(this.entrarLobby(chatId, g, quem, msg.senderName));
         return true;
       }
       case 'sairjogo': {
@@ -270,8 +280,8 @@ class Jogos {
       }
       case 'iniciarjogo': {
         if (!admin) return soAdmin();
-        if (!g || g.fase !== 'inscricoes') { say('Não tem jogo com inscrições abertas. Abra com /cidadedorme, /lugares ou /desenho.'); return true; }
-        push(g.tipo === 'cidade' ? this.comecarCidade(chatId, g) : g.tipo === 'desenho' ? this.comecarDesenho(chatId, g) : this.comecarLugares(chatId, g));
+        if (!g || g.fase !== 'inscricoes') { say('Não tem jogo com inscrições abertas. Abra com /cidadedorme, /lugares, /desenho ou /tecnico.'); return true; }
+        push(g.tipo === 'cidade' ? this.comecarCidade(chatId, g) : g.tipo === 'tecnico' ? this.comecarTecnico(chatId, g) : g.tipo === 'desenho' ? this.comecarDesenho(chatId, g) : this.comecarLugares(chatId, g));
         return true;
       }
       case 'cancelarjogo': case 'pararjogo': case 'pararquiz': {
@@ -337,7 +347,7 @@ class Jogos {
     const quem = msg.senderId;
     if (g.fase === 'inscricoes') {
       if (/^(eu|entrar|euquero|eujogo|euvou|voujogar|vouentrar|quero)$/.test(norm(texto).replace(/ /g, ''))) {
-        ctx.push(this.entrarLobby(chatId, g, quem));
+        ctx.push(this.entrarLobby(chatId, g, quem, msg.senderName));
         return true;
       }
       return false;
@@ -378,13 +388,14 @@ class Jogos {
     const m = String(text || '').trim().match(/^\/(\S+)\s*([\s\S]*)$/);
     if (!m) return null;
     const cmd = norm(m[1]).replace(/ /g, '');
-    if (!['meupapel', 'meulugar', 'minhapalavra', 'reenviar', 'matar', 'salvar', 'investigar'].includes(cmd)) return null;
+    if (!['meupapel', 'meulugar', 'minhapalavra', 'reenviar', 'matar', 'salvar', 'investigar', 'escolher'].includes(cmd)) return null;
     for (const t of tentativas) {
       const g = this.get(t.chatId);
       if (!g || g.fase === 'inscricoes') continue;
       const formas = new Set((t.formas || []).map(chave));
       const p = (g.jogadores || []).find((x) => formas.has(chave(x.id || x)));
       if (!p) continue;
+      if (cmd === 'escolher' && g.tipo !== 'tecnico') continue;
       const rs = this.privadoJogo(t.chatId, g, p, cmd, m[2].trim());
       this.store.salvar();
       return rs;
@@ -394,6 +405,7 @@ class Jogos {
 
   privadoJogo(chatId, g, p, cmd, arg) {
     const dm = (t) => [this.dm(chatId, p.id, t)];
+    if (g.tipo === 'tecnico') return this.tecnicoPrivado(chatId, g, p, cmd, arg);
     if (cmd === 'reenviar') return this.reenviar(chatId, g, p, true) || dm('Acabei de reenviar. Confira e tente de novo em instantes.');
     if (cmd === 'meupapel' || cmd === 'meulugar') {
       if (g.tipo === 'cidade' && cmd === 'meupapel') return dm(this.textoPapel(g, p));
@@ -443,6 +455,8 @@ class Jogos {
       } else if (!p.vivo) {
         rs.push(this.dm(chatId, p.id, '💀 Você está fora do jogo, mas pode continuar assistindo e comentando no grupo.'));
       }
+    } else if (g.tipo === 'tecnico') {
+      rs.push(this.dm(chatId, p.id, g.fase === 'escolhendo' ? `${this.tecnicoIntro(g, p)}\n\n${this.tecnicoMenu(g, p)}` : '⚽ A partida já está rolando, acompanhe no grupo!'));
     } else if (g.tipo === 'desenho') {
       if (g.fase === 'jogando' && g.etapa === 'desenhando' && chave(g.ordem[g.vez]) === chave(p.id)) rs.push(this.dm(chatId, p.id, this.textoPalavra(g)));
       else rs.push(this.dm(chatId, p.id, '🎨 Agora não é a sua vez de desenhar. Quando for, a palavra chega aqui!'));
@@ -456,10 +470,12 @@ class Jogos {
   cmdNoite(papel) { return { assassino: '/matar N', medico: '/salvar N', detetive: '/investigar N' }[papel]; }
 
   // ---------- lobby (Cidade Dorme e Adivinha o Lugar) ----------
-  abrirLobby(chatId, tipo, dono) {
+  abrirLobby(chatId, tipo, dono, modo) {
     const g = { tipo, fase: 'inscricoes', dono, jogadores: [] };
+    if (tipo === 'tecnico') { g.modo = modo; g.max = modo * 2; }
     this.todos()[chatId] = g;
-    const texto = tipo === 'cidade'
+    const texto = tipo === 'tecnico' ? this.textoLobbyTecnico(modo)
+      : tipo === 'cidade'
       ? `🌙 *CIDADE DORME* 🌙\n${SEP}\n` +
         `Pessoal, vai começar a *Cidade Dorme*!\n` +
         `• Cada um recebe um papel *secreto no privado*: 🔪 assassino, 🕵️ detetive, 💉 médico ou 🙂 cidadão.\n` +
@@ -482,11 +498,15 @@ class Jogos {
     return [this.sayTodos(chatId, `${texto}\n\n👉 Quer jogar? Digite *eu* (ou /entrar).\nO admin começa com */iniciarjogo*.`)];
   }
 
-  entrarLobby(chatId, g, id) {
+  entrarLobby(chatId, g, id, nome) {
     if (this.ehJogador(g, id)) return [this.say(chatId, `${tag(id)} você já está dentro! (${g.jogadores.length} jogador${g.jogadores.length === 1 ? '' : 'es'})`, [id])];
-    if (g.jogadores.length >= MAX[g.tipo]) return [this.say(chatId, `O jogo já está cheio (${MAX[g.tipo]}).`)];
+    const max = g.max || MAX[g.tipo];
+    if (g.jogadores.length >= max) return [this.say(chatId, `O jogo já está cheio (${max}).`)];
     g.jogadores.push(g.tipo === 'cidade' ? { id, vivo: true, papel: null } : { id });
-    return [this.say(chatId, `✅ ${tag(id)} entrou! *${g.jogadores.length}* jogador${g.jogadores.length === 1 ? '' : 'es'} na lista.`, [id])];
+    if (nome) (g.nomes = g.nomes || {})[chave(id)] = String(nome).slice(0, 30);
+    const rs = [this.say(chatId, `✅ ${tag(id)} entrou! *${g.jogadores.length}${g.max ? `/${g.max}` : ''}* jogador${g.jogadores.length === 1 ? '' : 'es'} na lista.`, [id])];
+    if (g.tipo === 'tecnico' && g.jogadores.length >= g.max) rs.push(...this.comecarTecnico(chatId, g)); // lista cheia: já começa
+    return rs;
   }
 
   sairLobby(chatId, g, id) {
@@ -932,5 +952,7 @@ class Jogos {
     return this.desenhoVez(chatId, g);
   }
 }
+
+Object.assign(Jogos.prototype, TECNICO);
 
 module.exports = { Jogos, bate };
