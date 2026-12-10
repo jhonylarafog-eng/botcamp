@@ -22,7 +22,7 @@ const TEMPO_DIA = 120_000;
 const TEMPO_VEZ = 150_000;
 const TEMPO_DESENHO = 180_000; // tempo pra quem desenha mandar a imagem no privado
 const TEMPO_PALPITE = 90_000; // tempo pro grupo acertar depois que o desenho aparece
-const MAX = { cidade: 20, lugares: 12, desenho: 12, tecnico: 6 };
+const MAX = { cidade: 20, lugares: 12, desenho: 12, tecnico: 12 };
 // quais jogos estão ligados (um admin muda com /ligarjogo e /desligarjogo; a escolha fica salva)
 const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true, desenho: true, tecnico: true };
 const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar', desenho: 'o Desenho', tecnico: 'o Jogo do Técnico' };
@@ -119,7 +119,7 @@ class Jogos {
       else if (g.tipo === 'cidade') rs = g.fase === 'noite' ? this.amanhecer(chatId, g) : g.fase === 'dia' ? this.apurar(chatId, g) : [];
       else if (g.tipo === 'lugares') rs = this.lugarTempo(chatId, g);
       else if (g.tipo === 'desenho') rs = this.desenhoTempo(chatId, g);
-      else if (g.tipo === 'tecnico') rs = g.fase === 'escolhendo' ? this.tecnicoTempo(chatId, g) : g.fase === 'partida' ? this.tecnicoLance(chatId, g) : [];
+      else if (g.tipo === 'tecnico') rs = g.fase === 'formacao' ? this.tecnicoTempoFormacao(chatId, g) : g.fase === 'escolhendo' ? this.tecnicoTempo(chatId, g) : g.fase === 'partida' ? this.tecnicoLance(chatId, g) : [];
     } catch (e) {
       console.error('Erro no prazo do jogo:', e);
     }
@@ -264,8 +264,7 @@ class Jogos {
         if (!this.ativo('tecnico')) { say('🚫 O Jogo do Técnico está desativado por enquanto.'); return true; }
         if (!admin) return soAdmin();
         if (g) { say(this.jaTemJogo(g)); return true; }
-        const modo = parseInt((String(args).match(/[123]/) || [])[0], 10) || 3;
-        push(this.abrirLobby(chatId, 'tecnico', quem, modo));
+        push(this.abrirLobby(chatId, 'tecnico', quem));
         return true;
       }
       case 'entrar': {
@@ -456,7 +455,7 @@ class Jogos {
         rs.push(this.dm(chatId, p.id, '💀 Você está fora do jogo, mas pode continuar assistindo e comentando no grupo.'));
       }
     } else if (g.tipo === 'tecnico') {
-      rs.push(this.dm(chatId, p.id, g.fase === 'escolhendo' ? `${this.tecnicoIntro(g, p)}\n\n${this.tecnicoMenu(g, p)}` : '⚽ A partida já está rolando, acompanhe no grupo!'));
+      rs.push(this.dm(chatId, p.id, this.tecnicoTextoAtual(g, p)));
     } else if (g.tipo === 'desenho') {
       if (g.fase === 'jogando' && g.etapa === 'desenhando' && chave(g.ordem[g.vez]) === chave(p.id)) rs.push(this.dm(chatId, p.id, this.textoPalavra(g)));
       else rs.push(this.dm(chatId, p.id, '🎨 Agora não é a sua vez de desenhar. Quando for, a palavra chega aqui!'));
@@ -470,11 +469,11 @@ class Jogos {
   cmdNoite(papel) { return { assassino: '/matar N', medico: '/salvar N', detetive: '/investigar N' }[papel]; }
 
   // ---------- lobby (Cidade Dorme e Adivinha o Lugar) ----------
-  abrirLobby(chatId, tipo, dono, modo) {
+  abrirLobby(chatId, tipo, dono) {
     const g = { tipo, fase: 'inscricoes', dono, jogadores: [] };
-    if (tipo === 'tecnico') { g.modo = modo; g.max = modo * 2; }
+    if (tipo === 'tecnico') g.max = MAX.tecnico;
     this.todos()[chatId] = g;
-    const texto = tipo === 'tecnico' ? this.textoLobbyTecnico(modo)
+    const texto = tipo === 'tecnico' ? this.textoLobbyTecnico()
       : tipo === 'cidade'
       ? `🌙 *CIDADE DORME* 🌙\n${SEP}\n` +
         `Pessoal, vai começar a *Cidade Dorme*!\n` +

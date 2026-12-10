@@ -750,8 +750,8 @@ async function processar(sock, m) {
         const texto = (extrair(m.message).text || '').trim();
         const tentativas = [];
         for (const c of chats) tentativas.push({ chatId: c, formas: await participanteDe(sock, c, chatId) });
-        // no Jogo do Técnico dá pra responder só com o número da opção (1, 2 ou 3)
-        const soNumero = /^\d{1,2}$/.test(texto);
+        // no Jogo do Técnico dá pra responder só com o número da opção (1, 2 ou 3; ou vários, ex.: 3 7 9)
+        const soNumero = /^\d{1,2}(?:[\s,.;]+\d{1,2})*$/.test(texto);
         if (texto.startsWith(PREFIX) || soNumero) {
           const rs = bot.privado({ tentativas, text: soNumero ? '/escolher ' + texto : '/' + texto.slice(PREFIX.length) }); // o jogo sempre lê com "/"
           console.log(`[jogos] comando no privado: ${texto.split(/\s/)[0]} → ${rs ? 'tratado (' + rs.length + ' resposta(s))' : 'ignorado (não está em jogo)'}`);
