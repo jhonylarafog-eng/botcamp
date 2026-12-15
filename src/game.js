@@ -12,6 +12,7 @@ const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
 const { Punicoes } = require('./punicoes');
 const { Historias } = require('./historias');
+const { Funcoes, FUNCOES, quais, doComando } = require('./funcoes');
 
 const AJUDA = `⚽ *Bot de Campeonato*
 
@@ -47,6 +48,8 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 /lugares — (admin; só se estiver ligado) Adivinha o Lugar: cada um recebe um lugar secreto no privado e descreve sem dizer o nome; quem adivinhar mais, vence
 /desenho — (admin) Desenhe e Adivinhe: na sua vez, o bot manda uma palavra no seu privado; você desenha e manda a imagem pro bot no privado, ele posta no grupo e quem acertar primeiro pontua
 /tecnico — (admin) Jogo do Técnico 11x11: lista aberta ("eu"), o admin começa com /iniciarjogo; cada time vota a formação e cada técnico monta a sua parte (tática + jogadores que combinem) no privado; a partida rola aqui no grupo, lance a lance
+(dono) /desativar tudo — desliga tudo, menos o campeonato e os jogos · /ativar tudo — liga de novo
+(dono) /desativar bem-vindo · /desativar assistência e gol (também /desativar rankings, puskas, moderação, castigo ou zoeira; /ativar ... liga) · /funcoes — o que está ligado
 /ligarjogo e /desligarjogo [quiz|cidadedorme|lugares|desenho|tecnico] — (admin) liga ou desliga um jogo (os três vêm ligados)
 /entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares/desenho) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
 
@@ -113,6 +116,7 @@ class Bot {
     this.jogos = new Jogos(store, { rng, agora, ehDono }); // Quiz, Cidade Dorme, Adivinha o Lugar
     this.historias = new Historias(store, { rng }); // /historiadeamor (brincadeira)
     this.punicoes = new Punicoes(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /ban e advertências
+    this.funcoes = new Funcoes(store); // funções que o dono liga/desliga (/desativar tudo, /desativar bem-vindo...)
     this.mute = new Mute(store, { agora, ehProtegido: (ids) => this.castigo.ehProtegido(ids) }); // /mutar: apaga tudo que a pessoa mandar
   }
 
@@ -155,6 +159,7 @@ class Bot {
 
   // reação (emoji) a uma mensagem do grupo: usada na votação do Puskas
   reacao(evt) {
+    if (!this.funcaoAtiva('puskas')) return [];
     try {
       this.puskas.reacao(evt);
     } catch (e) {
@@ -167,7 +172,7 @@ class Bot {
   _handle(ctx) {
     const { msg } = ctx;
     if (msg.senderName) this.store.jogador(msg.senderId, msg.senderName); // guarda o nome de quem fala
-    if (this.contagem.antes(ctx)) return; // pedido de gols/assistências com print
+    if (this.funcaoAtiva('gols') && this.contagem.antes(ctx)) return; // pedido de gols/assistências com print
     const text = String(msg.text || '').trim();
     if (!text) return;
     const camp = this.campAtivo(msg.chatId);
@@ -201,6 +206,9 @@ class Bot {
 
   comando(ctx, cmd, args, camp) {
     const { say, msg } = ctx;
+    if (this.comandoFuncoes(ctx, cmd, args)) return; // /desativar tudo, /ativar bem-vindo, /funcoes...
+    const funcao = doComando(cmd, args);
+    if (funcao && !this.funcaoAtiva(funcao)) return; // função desligada pelo dono: fica quieto (pode ser comando de outro bot)
     // Puskas tudo junto: /puskaslista, /puskashall, /puskasremover2, /puskasvotar3, /votarpuskas3
     const junto = cmd.match(/^puskas(lista|hall|ranking|ganhadores|vencedores|remover|remove|apagar|votar|voto|iniciar|abrir|encerrar|apurar|cancelar|limpar)(\d*)$/);
     if (junto) return this.puskas.comando(ctx, `${junto[1]} ${junto[2]} ${args}`.trim());
@@ -329,7 +337,7 @@ class Bot {
       case 'vitoria': return this.vitoria(ctx, camp, args);
       case 'negar': return this.negar(ctx, camp);
       case 'ajuda': case 'comandos': case 'help': case 'menu':
-        return say(AJUDA);
+        return say(this.ajuda());
       case 'iniciar':
         if (norma(args.split(/\s+/)[0]) === 'puskas') return this.puskas.iniciar(ctx);
         return this.iniciar(ctx, camp, args);
@@ -414,6 +422,40 @@ class Bot {
         return; // comando desconhecido: ignora (pode ser de outro bot)
       }
     }
+  }
+
+  // ---------- funções liga/desliga ----------
+  funcaoAtiva(f) { return this.funcoes.ativa(f); }
+
+  // só o dono: /desativar tudo, /ativar tudo, /desativar bem-vindo, /desativar assistência e gol, /desativartudo... e /funcoes
+  comandoFuncoes(ctx, cmd, args) {
+    const { msg, say } = ctx;
+    if (cmd === 'funcoes' || cmd === 'funcao') { say(`⚙️ *Funções do bot*\n\n${this.funcoes.status()}`); return true; }
+    const m = cmd.match(/^(des)?ativar(.*)$/);
+    if (!m) return false;
+    const lista = quais(`${m[2]} ${args}`);
+    if (!lista) return false; // não é função: pode ser um jogo (/desativar quiz) — o jogos.js cuida
+    const ids = [msg.senderId, ...(msg.formasAutor || []), ...Object.values(msg.formas || {}).flat()];
+    if (!this.jogos.ehDono(ids)) { say('Só o dono do bot usa esse comando.'); return true; }
+    const ligar = !m[1];
+    this.funcoes.definir(lista, ligar);
+    const nomes = lista.map((f) => FUNCOES[f].nome).join(', ');
+    const tudo = lista.length === Object.keys(FUNCOES).length;
+    say(`${ligar ? '🟢 Ativado' : '🔴 Desativado'}: ${tudo ? `tudo (${nomes})` : nomes}.` +
+      `${!ligar && tudo ? '\nContinuam ligados só o *campeonato* e os *jogos*.' : ''}\n\n${this.funcoes.status()}`);
+    return true;
+  }
+
+  // o /ajuda mostra só o que está ligado
+  ajuda() {
+    const SECAO = { 'Moderação': 'moderacao', 'Zoeira': 'zoeira', 'Rankings': 'rankings', 'Contagem de gols': 'gols', 'Prêmio Puskas': 'puskas', 'Castigo': 'castigo' };
+    return AJUDA.split('\n\n').map((bloco) => {
+      const f = Object.entries(SECAO).find(([t]) => bloco.startsWith(`*${t}`));
+      if (!f || this.funcaoAtiva(f[1])) return bloco;
+      // moderação desligada: o /fechar e o /abrir continuam (o camp usa)
+      if (f[1] === 'moderacao') return ['*Grupo*', ...bloco.split('\n').filter((l) => /^\/fechar/.test(l))].join('\n');
+      return null;
+    }).filter(Boolean).map((bloco) => (this.funcaoAtiva('gols') ? bloco : bloco.split('\n').filter((l) => !/^\/gols 2/.test(l)).join('\n'))).join('\n\n');
   }
 
   // ---------- util ----------

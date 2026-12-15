@@ -1,0 +1,77 @@
+// Funções que o dono liga/desliga pelo grupo. Rode com: npm test
+const assert = require('assert');
+const { Store } = require('../src/store');
+const { Bot } = require('../src/game');
+const { quais, doComando } = require('../src/funcoes');
+
+const CHAT = 'grupo@g.us';
+const DONO = '5545900000001@s.whatsapp.net';
+const ADMIN = '5545900000002@s.whatsapp.net';
+const ZE = '5545900000003@s.whatsapp.net';
+
+const store = new Store(null);
+const bot = new Bot(store, { donos: ['5545900000001'] });
+bot.jogos.agendar = () => {};
+const diz = (quem, text, extra = {}) => bot.handle({ chatId: CHAT, senderId: quem, senderName: 'x', text, isAdmin: quem !== ZE, ...extra });
+const txt = (rs) => rs.map((r) => r.text || '').join('\n');
+
+// o que cada texto liga/desliga
+assert.deepStrictEqual(quais('tudo').length, 7);
+assert.deepStrictEqual(quais('assistência e gol'), ['gols']);
+assert.deepStrictEqual(quais('assistencia e go'), ['gols']);
+assert.deepStrictEqual(quais('bem-vindo'), ['bemvindo']);
+assert.deepStrictEqual(quais('boas vindas'), ['bemvindo']);
+assert.strictEqual(quais('quiz'), null, 'jogo não é função');
+assert.strictEqual(quais('cidade dorme'), null);
+assert.strictEqual(doComando('iniciarcampx3', ''), null, 'puxar camp nunca é bloqueado');
+assert.strictEqual(doComando('vitoria', ''), null);
+assert.strictEqual(doComando('adicionar', '@fulano flamengo'), null, '/adicionar no time é do camp');
+assert.strictEqual(doComando('adicionar', '@fulano 3 gols'), 'gols');
+assert.strictEqual(doComando('iniciar', 'puskas'), 'puskas');
+assert.strictEqual(doComando('iniciar', ''), null);
+
+// tudo ligado no começo
+assert.ok(bot.funcaoAtiva('bemvindo'));
+assert.match(txt(diz(ZE, '/maisgay')), /mais gay|ninguém/);
+
+// só o dono desativa
+assert.match(txt(diz(ADMIN, '/desativar tudo')), /Só o dono/);
+assert.ok(bot.funcaoAtiva('zoeira'));
+let r = txt(diz(DONO, '/desativar tudo'));
+assert.match(r, /Desativado: tudo/); assert.match(r, /campeonato/);
+for (const f of ['bemvindo', 'gols', 'rankings', 'puskas', 'moderacao', 'castigo', 'zoeira']) assert.ok(!bot.funcaoAtiva(f), f);
+
+// desligado: fica quieto
+for (const c of ['/maisgay', '/ranking', '/artilheiros', '/gols 2', '/mutar @x', '/castigos', '/puskas lista', '/lentinho', '/historiadeamor @x']) {
+  assert.strictEqual(diz(ZE, c).length, 0, `${c} devia ficar quieto`);
+}
+assert.strictEqual(bot.reacao({ chatId: CHAT, senderId: ZE, msgId: 'x', emoji: '👍' }).length, 0);
+
+// camp e jogos continuam
+assert.match(txt(diz(ADMIN, '/iniciarcampx3')), /liga|Liga|LIGA/);
+diz(ADMIN, '/cancelar');
+assert.match(txt(diz(ADMIN, '/cidadedorme')), /CIDADE DORME/);
+diz(ADMIN, '/cancelarjogo');
+assert.match(txt(diz(ADMIN, '/tecnico')), /TÉCNICO/);
+diz(ADMIN, '/cancelarjogo');
+assert.match(txt(diz(ADMIN, '/quiz')), /QUIZ/);
+diz(ADMIN, '/cancelarjogo');
+
+// ajuda mostra só o que está ligado (e o /fechar continua)
+r = txt(diz(ZE, '/ajuda'));
+assert.match(r, /iniciarcampx1/); assert.match(r, /cidadedorme/); assert.match(r, /\/fechar/);
+assert.doesNotMatch(r, /lentinho|Puskas|\/ranking|artilheiros|\/mutar|\/gols 2/);
+
+// comandos colados e religar só uma
+assert.match(txt(diz(DONO, '/ativarbemvindo')), /Ativado: Boas-vindas/);
+assert.ok(bot.funcaoAtiva('bemvindo')); assert.ok(!bot.funcaoAtiva('gols'));
+assert.match(txt(diz(DONO, '/ativar assistência e gol')), /Ativado: Gols e assistências/);
+assert.ok(bot.funcaoAtiva('gols'));
+assert.match(txt(diz(DONO, '/desativar assistencia e gol')), /Desativado: Gols/);
+assert.match(txt(diz(DONO, '/desativar bem vindo')), /Desativado: Boas-vindas/);
+assert.match(txt(diz(ZE, '/funcoes')), /🔴 \*Boas-vindas/);
+// /desativar de jogo continua indo pro jogos.js
+assert.match(txt(diz(DONO, '/desativar quiz')), /Desativado pelo dono: Quiz/);
+assert.match(txt(diz(DONO, '/ativar tudo')), /Ativado: tudo/);
+assert.ok(bot.funcaoAtiva('zoeira'));
+console.log('✅ funções liga/desliga: ok');

@@ -42,6 +42,11 @@ const store = new Store(path.join(DATA_DIR, 'campeonatos.json'));
 const PROTEGIDOS = (process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
 const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
 const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS, donos: DONOS });
+// pedido do dono (dez/2026): uma vez só, desliga tudo menos o campeonato e os jogos. Depois vale o /ativar e o /desativar do grupo.
+if (!store.data.funcoesTudoDesligado1) {
+  store.data.funcoesTudoDesligado1 = true;
+  bot.funcoes.definir(Object.keys(require('./funcoes').FUNCOES), false);
+}
 // grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
 const { deveProcessar, jaVista, recente } = require('./entrada');
@@ -614,7 +619,7 @@ const vendas = criarVendas({
 });
 vendas.iniciarLembretes();
 
-const boasVindas = criarBoasVindas({ lembrarEnviado });
+const boasVindas = criarBoasVindas({ lembrarEnviado, ligado: () => process.env.BOAS_VINDAS !== 'nao' && bot.funcaoAtiva('bemvindo') });
 // prazos dos jogos (quiz, cidade dorme, lugares): passado o tempo, o jogo avança sozinho
 bot.jogos.agendar = (ms, fn) => {
   setTimeout(async () => {
@@ -808,7 +813,7 @@ async function processar(sock, m) {
   }
 
   // mutado: apaga a mensagem na hora e não deixa ela chegar em mais nada (comandos, contagem, votos...)
-  if (!m.key.fromMe) {
+  if (!m.key.fromMe && bot.funcaoAtiva('moderacao')) { // moderação desligada pelo dono: ninguém é apagado
     try {
       if (await estaMutado(sock, chatId, senderId)) {
         const c = desembrulhar(m.message);
@@ -866,7 +871,7 @@ async function processar(sock, m) {
   }
   // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
   let formasAutor = null;
-  if (comando && /^\S{1}(desativar|ativar|ligarjogo|desligarjogo|fechar|abrir)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
   }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)

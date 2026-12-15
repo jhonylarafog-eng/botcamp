@@ -108,6 +108,13 @@ Depois disso o campeonato segue normal (`cria`, `/sala`, `/placar`, `/confirmar`
 - Os castigos ficam salvos no volume, então sobrevivem a reinícios.
 
 
+## Ligar e desligar funções (só o dono, pelo grupo)
+Vale pra todos os grupos. O campeonato e os jogos nunca desligam por aqui (jogo tem o `/desativar <jogo>` próprio).
+- `/desativar tudo` / `/ativar tudo` — boas-vindas, gols e assistências, rankings, Puskas, moderação (/mutar, /ban, advertências, /marcar, /votacao; o /fechar e o /abrir continuam), castigo (comandos; quem já está de castigo continua) e zoeira.
+- `/desativar bem-vindo`, `/desativar assistência e gol`, `/desativar rankings`... (`/ativar ...` liga). Também colado: `/desativartudo`, `/ativarbemvindo`.
+- `/funcoes` — mostra o que está ligado. Comando de função desligada é ignorado em silêncio (pode ser de outro bot), e o `/ajuda` só mostra o que está ligado.
+- Na primeira subida desta versão tudo foi desligado (pedido do dono), menos o camp e os jogos.
+
 ## Boas-vindas
 Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se ela deixar ver; senão só o texto) com uma mensagem de boas-vindas marcando ela. Para desligar, coloque a variável `BOAS_VINDAS=nao` na Railway. O bot precisa estar no grupo (admin não é obrigatório).
 
