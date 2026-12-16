@@ -442,6 +442,19 @@ async function lidsDoNumero(sock, n) {
   } catch (e) { /* segue */ }
   return [];
 }
+// no log: cada número protegido do /fechar grupo eu foi reconhecido (LID) e é admin em quais grupos?
+async function conferirProtegidos(sock) {
+  const fixos = [...(process.env.FECHAR_MANTER || '').split(/[,\s]+/), ...(store.data.manterAdm || [])].map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
+  if (!fixos.length) return;
+  const grupos = Object.values(await sock.groupFetchAllParticipating());
+  for (const n of fixos) {
+    const lids = await lidsDoNumero(sock, n);
+    const formas = new Set([n, ...lids]);
+    const em = grupos.filter((g) => g.participants.some((p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => formas.has(numId(f)))));
+    const adm = em.filter((g) => g.participants.some((p) => p.admin && [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => formas.has(numId(f)))));
+    console.log(`[protegidos] final ${n.slice(-4)}: LID ${lids.length ? 'ok' : 'NÃO ACHADO'} · está em ${em.length} grupo(s), admin em ${adm.length}: ${adm.map((g) => g.subject).join(' | ')}`);
+  }
+}
 async function trancarGrupo(sock, chatId, manterIds) {
   try {
     const meta = await sock.groupMetadata(chatId);
@@ -1125,6 +1138,7 @@ async function conectar() {
         }
       }, 8000);
       setTimeout(() => { for (const gid of Object.keys(store.data.filaAddAdmin || {})) rodarFilaAddAdmin(gid); }, 15000); // retoma os /addadmin que faltavam
+      setTimeout(() => conferirProtegidos(sock).catch((e) => console.error('[protegidos]', e.message)), 20000); // confere se os protegidos do /fechar são reconhecidos
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
       dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
       if (!jogosRearmados) { jogosRearmados = true; bot.jogos.rearmar(); } // retoma os prazos de jogos que estavam rolando
