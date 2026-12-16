@@ -11,7 +11,8 @@ const FUNCOES = {
   gols: { nome: 'Gols e assistências', desc: 'contagem com print, /gols, /assist, /artilheiros, /reg, /add...' },
   rankings: { nome: 'Rankings', desc: '/ranking, /trofeus, /derrotas, /duplas, /meuperfil, /confronto, /historico' },
   puskas: { nome: 'Prêmio Puskas', desc: '/puskas, votação do gol mais bonito' },
-  moderacao: { nome: 'Moderação', desc: '/mutar, /ban, /advertencia, /marcar, /votacao (o /fechar e o /abrir continuam)' },
+  moderacao: { nome: 'Moderação', desc: '/ban, /advertencia, /marcar, /votacao (o /fechar e o /abrir continuam)' },
+  mute: { nome: 'Mutar', desc: '/mutar, /desmutar, /mutados — apaga tudo que a pessoa mandar, mesmo sendo admin' },
   castigo: { nome: 'Castigo', desc: '/castigo e /castigos (quem já está de castigo continua de castigo)' },
   zoeira: { nome: 'Zoeira', desc: '/lentinho, /filho, /maisgay, /roubargrupo, /historiadeamor, /castigoeterno' },
 };
@@ -21,16 +22,20 @@ const APELIDOS = {
   gols: 'gols', gol: 'gols', go: 'gols', assistencia: 'gols', assistencias: 'gols', assist: 'gols', contagem: 'gols', artilharia: 'gols', artilheiros: 'gols',
   ranking: 'rankings', rankings: 'rankings', rank: 'rankings',
   puskas: 'puskas',
-  moderacao: 'moderacao', moderar: 'moderacao', mute: 'moderacao', mutar: 'moderacao', ban: 'moderacao', advertencia: 'moderacao', advertencias: 'moderacao',
+  moderacao: 'moderacao', moderar: 'moderacao', mute: 'mute', mutar: 'mute', mutado: 'mute', mutados: 'mute', ban: 'moderacao', advertencia: 'moderacao', advertencias: 'moderacao',
   castigo: 'castigo', castigos: 'castigo',
   zoeira: 'zoeira', brincadeira: 'zoeira', brincadeiras: 'zoeira', zueira: 'zoeira',
 };
+
+// o "tudo" não mexe no castigo, no mutar nem na zoeira (pedido do dono: esses ficam ligados)
+const FICAM = ['castigo', 'mute', 'zoeira'];
+const TUDO = Object.keys(FUNCOES).filter((f) => !FICAM.includes(f));
 
 // texto depois do /desativar → lista de funções (ou null se não for uma função; aí pode ser um jogo)
 function quais(texto) {
   const t = norm(String(texto || '')).replace(/[^a-z0-9]/g, '');
   if (!t) return null;
-  if (/^(tudo|todas?|todos|geral|resto|orestante)/.test(t)) return Object.keys(FUNCOES);
+  if (/^(tudo|todas?|todos|geral|resto|orestante)/.test(t)) return TUDO;
   if (APELIDOS[t]) return [APELIDOS[t]];
   const achou = new Set();
   if (/gol|assist/.test(t)) achou.add('gols');
@@ -40,6 +45,7 @@ function quais(texto) {
   if (/zoeira|zueira|brincadeira/.test(t)) achou.add('zoeira');
   if (/moderac/.test(t)) achou.add('moderacao');
   if (/castigo/.test(t)) achou.add('castigo');
+  if (/mut/.test(t)) achou.add('mute');
   return achou.size ? [...achou] : null;
 }
 
@@ -55,7 +61,8 @@ function doComando(cmd, args) {
     gols: ['gols', 'gol', 'assist', 'assistencia', 'assistencias', 'artilharia', 'artilheiros', 'reg', 'registrar', 'ok', 'add',
       'resetartilharia', 'resetarartilharia', 'zerarartilharia', 'pendentes'],
     rankings: ['ranking', 'elo', 'trofeus', 'derrotas', 'duplas', 'trios', 'meuperfil', 'meudesempenho', 'confronto', 'historico'],
-    moderacao: ['mutar', 'desmutar', 'mutados', 'ban', 'banir', 'adv', 'advertir', 'advertencia', 'advertencias', 'advs',
+    mute: ['mutar', 'desmutar', 'mutados'],
+    moderacao: ['ban', 'banir', 'adv', 'advertir', 'advertencia', 'advertencias', 'advs',
       'removeradvertencia', 'tiraradvertencia', 'marcar', 'votacao', 'enquete'],
     castigo: ['castigo', 'rebaixar', 'tiraradm', 'tiraradmin', 'castigos'],
     zoeira: ['maisgay', 'filho', 'lentinho', 'roubargrupo', 'historiadeamor', 'historia', 'amor', 'castigoeterno', 'ignorarbot', 'designorarbot'],
@@ -79,4 +86,4 @@ class Funcoes {
   }
 }
 
-module.exports = { Funcoes, FUNCOES, quais, doComando };
+module.exports = { Funcoes, FUNCOES, TUDO, FICAM, quais, doComando };

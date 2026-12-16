@@ -12,7 +12,7 @@ const { Jogos } = require('./jogos');
 const { Mute } = require('./mute');
 const { Punicoes } = require('./punicoes');
 const { Historias } = require('./historias');
-const { Funcoes, FUNCOES, quais, doComando } = require('./funcoes');
+const { Funcoes, FUNCOES, TUDO, quais, doComando } = require('./funcoes');
 
 const AJUDA = `⚽ *Bot de Campeonato*
 
@@ -48,9 +48,9 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 /lugares — (admin; só se estiver ligado) Adivinha o Lugar: cada um recebe um lugar secreto no privado e descreve sem dizer o nome; quem adivinhar mais, vence
 /desenho — (admin) Desenhe e Adivinhe: na sua vez, o bot manda uma palavra no seu privado; você desenha e manda a imagem pro bot no privado, ele posta no grupo e quem acertar primeiro pontua
 /tecnico — (admin) Jogo do Técnico 11x11: lista aberta ("eu"), o admin começa com /iniciarjogo; cada time vota a formação e cada técnico monta a sua parte (tática + jogadores que combinem) no privado; a partida rola aqui no grupo, lance a lance
-(dono) /desativar tudo — desliga tudo, menos o campeonato e os jogos · /ativar tudo — liga de novo
-(dono) /desativar bem-vindo · /desativar assistência e gol (também /desativar rankings, puskas, moderação, castigo ou zoeira; /ativar ... liga) · /funcoes — o que está ligado
-/ligarjogo e /desligarjogo [quiz|cidadedorme|lugares|desenho|tecnico] — (admin) liga ou desliga um jogo (os três vêm ligados)
+(dono) /desativar tudo — desliga tudo, menos o campeonato, os jogos, o castigo, o mutar e a zoeira · /ativar tudo — liga de novo
+(dono) /desativar bem-vindo · /desativar assistência e gol (também /desativar rankings, puskas, moderação, mutar, castigo ou zoeira; /ativar ... liga) · /funcoes — o que está ligado
+/ligarjogo e /desligarjogo [quiz|cidadedorme|lugares|desenho|tecnico] — (admin) liga ou desliga um jogo (todos vêm ligados)
 /entrar /sairjogo — entra ou sai da lista · /reenviar — reenvia no privado o seu papel/lugar (se não chegou) · /pular (quiz/lugares/desenho) · /apurar (admin, fecha a votação) · /cancelarjogo (admin)
 
 *Zoeira*
@@ -440,9 +440,9 @@ class Bot {
     const ligar = !m[1];
     this.funcoes.definir(lista, ligar);
     const nomes = lista.map((f) => FUNCOES[f].nome).join(', ');
-    const tudo = lista.length === Object.keys(FUNCOES).length;
+    const tudo = lista === TUDO;
     say(`${ligar ? '🟢 Ativado' : '🔴 Desativado'}: ${tudo ? `tudo (${nomes})` : nomes}.` +
-      `${!ligar && tudo ? '\nContinuam ligados só o *campeonato* e os *jogos*.' : ''}\n\n${this.funcoes.status()}`);
+      `${!ligar && tudo ? '\nContinuam ligados só o *campeonato*, os *jogos*, o *castigo*, o *mutar* e a *zoeira*.' : ''}\n\n${this.funcoes.status()}`);
     return true;
   }
 
@@ -453,7 +453,7 @@ class Bot {
       const f = Object.entries(SECAO).find(([t]) => bloco.startsWith(`*${t}`));
       if (!f || this.funcaoAtiva(f[1])) return bloco;
       // moderação desligada: o /fechar e o /abrir continuam (o camp usa)
-      if (f[1] === 'moderacao') return ['*Grupo*', ...bloco.split('\n').filter((l) => /^\/fechar/.test(l))].join('\n');
+      if (f[1] === 'moderacao') return ['*Grupo*', ...bloco.split('\n').filter((l) => /^\/fechar/.test(l) || (this.funcaoAtiva('mute') && /^\/(des)?mutar/.test(l)))].join('\n');
       return null;
     }).filter(Boolean).map((bloco) => (this.funcaoAtiva('gols') ? bloco : bloco.split('\n').filter((l) => !/^\/gols 2/.test(l)).join('\n'))).join('\n\n');
   }

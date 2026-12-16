@@ -26,7 +26,7 @@ const MAX = { cidade: 20, lugares: 12, desenho: 12, tecnico: 12 };
 // quais jogos estão ligados (um admin muda com /ligarjogo e /desligarjogo; a escolha fica salva)
 const PADRAO_LIGADO = { quiz: true, cidade: true, lugares: true, desenho: true, tecnico: true };
 const NOME_JOGO = { quiz: 'o Quiz', cidade: 'a Cidade Dorme', lugares: 'o Adivinha o Lugar', desenho: 'o Desenho', tecnico: 'o Jogo do Técnico' };
-const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares', desenho: 'desenho', gartic: 'desenho', desenhe: 'desenho', desenhar: 'desenho', tecnico: 'tecnico', treinador: 'tecnico', jogodetecnico: 'tecnico' };
+const APELIDOS_JOGO = { quiz: 'quiz', cidadedorme: 'cidade', cidade: 'cidade', lugares: 'lugares', lugar: 'lugares', adivinhaolugar: 'lugares', desenho: 'desenho', gartic: 'desenho', desenhe: 'desenho', desenhar: 'desenho', tecnico: 'tecnico', treinador: 'tecnico', jogodetecnico: 'tecnico', jogodotecnico: 'tecnico', jogotecnico: 'tecnico', otecnico: 'tecnico' };
 const IDADE_MAX_JOGO = 4 * 3600_000; // jogo parado há mais que isso deixa de calar o atendente
 
 const PAPEIS = {
@@ -218,7 +218,7 @@ class Jogos {
         const ids = [quem, ...(msg.formasAutor || []), ...((msg.formas && msg.formas[usuario(quem)]) || [])];
         if (!this.ehDono(ids)) { say('Só o dono do bot usa esse comando.'); return true; }
         const tipo = APELIDOS_JOGO[norm(args).replace(/ /g, '')];
-        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme, /${cmd} lugares ou /${cmd} desenho.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
+        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidade dorme, /${cmd} lugares, /${cmd} desenho ou /${cmd} tecnico.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
         const ligar = cmd === 'ativar';
         this.definir(tipo, ligar);
         this.store.data.jogosTravados = { ...(this.store.data.jogosTravados || {}), [tipo]: !ligar };
@@ -236,7 +236,7 @@ class Jogos {
           say(`🔒 ${NOME_JOGO[tipo].replace(/^(o|a) /, '')} foi desativado pelo dono do bot. Só ele pode ativar de novo.`);
           return true;
         }
-        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidadedorme, /${cmd} lugares ou /${cmd} desenho.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
+        if (!tipo) { say(`Use /${cmd} quiz, /${cmd} cidadedorme, /${cmd} lugares, /${cmd} desenho ou /${cmd} tecnico.\n\n*Jogos agora:*\n${this.statusJogos()}`); return true; }
         const ligar = cmd === 'ligarjogo';
         this.definir(tipo, ligar);
         if (!ligar && g && g.tipo === tipo) this.apagar(chatId); // desligou: encerra o que estava rolando aqui

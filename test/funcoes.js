@@ -16,7 +16,10 @@ const diz = (quem, text, extra = {}) => bot.handle({ chatId: CHAT, senderId: que
 const txt = (rs) => rs.map((r) => r.text || '').join('\n');
 
 // o que cada texto liga/desliga
-assert.deepStrictEqual(quais('tudo').length, 7);
+assert.deepStrictEqual(quais('tudo').length, 5);
+assert.ok(!quais('tudo').includes('zoeira'), 'zoeira fica fora do tudo');
+assert.ok(!quais('tudo').includes('castigo'), 'castigo fica fora do tudo');
+assert.ok(!quais('tudo').includes('mute'), 'mutar fica fora do tudo');
 assert.deepStrictEqual(quais('assistência e gol'), ['gols']);
 assert.deepStrictEqual(quais('assistencia e go'), ['gols']);
 assert.deepStrictEqual(quais('bem-vindo'), ['bemvindo']);
@@ -39,10 +42,15 @@ assert.match(txt(diz(ADMIN, '/desativar tudo')), /Só o dono/);
 assert.ok(bot.funcaoAtiva('zoeira'));
 let r = txt(diz(DONO, '/desativar tudo'));
 assert.match(r, /Desativado: tudo/); assert.match(r, /campeonato/);
-for (const f of ['bemvindo', 'gols', 'rankings', 'puskas', 'moderacao', 'castigo', 'zoeira']) assert.ok(!bot.funcaoAtiva(f), f);
+for (const f of ['bemvindo', 'gols', 'rankings', 'puskas', 'moderacao']) assert.ok(!bot.funcaoAtiva(f), f);
+assert.ok(bot.funcaoAtiva('zoeira'), 'zoeira continua');
+assert.ok(bot.funcaoAtiva('castigo'), 'castigo continua');
+assert.ok(bot.funcaoAtiva('mute'), 'mutar continua');
+assert.match(txt(diz(ADMIN, '/mutados')), /mutad/i);
+assert.match(txt(diz(ZE, '/castigos')), /castigo/i);
 
 // desligado: fica quieto
-for (const c of ['/maisgay', '/ranking', '/artilheiros', '/gols 2', '/mutar @x', '/castigos', '/puskas lista', '/lentinho', '/historiadeamor @x']) {
+for (const c of ['/ranking', '/artilheiros', '/gols 2', '/ban @x', '/puskas lista', '/marcar oi']) {
   assert.strictEqual(diz(ZE, c).length, 0, `${c} devia ficar quieto`);
 }
 assert.strictEqual(bot.reacao({ chatId: CHAT, senderId: ZE, msgId: 'x', emoji: '👍' }).length, 0);
@@ -60,7 +68,9 @@ diz(ADMIN, '/cancelarjogo');
 // ajuda mostra só o que está ligado (e o /fechar continua)
 r = txt(diz(ZE, '/ajuda'));
 assert.match(r, /iniciarcampx1/); assert.match(r, /cidadedorme/); assert.match(r, /\/fechar/);
-assert.doesNotMatch(r, /lentinho|Puskas|\/ranking|artilheiros|\/mutar|\/gols 2/);
+assert.doesNotMatch(r, /Puskas|\/ranking|artilheiros|\/ban|\/gols 2/);
+assert.match(r, /lentinho/);
+assert.match(r, /\/mutar/); assert.match(r, /\/castigo/);
 
 // comandos colados e religar só uma
 assert.match(txt(diz(DONO, '/ativarbemvindo')), /Ativado: Boas-vindas/);
@@ -73,5 +83,10 @@ assert.match(txt(diz(ZE, '/funcoes')), /🔴 \*Boas-vindas/);
 // /desativar de jogo continua indo pro jogos.js
 assert.match(txt(diz(DONO, '/desativar quiz')), /Desativado pelo dono: Quiz/);
 assert.match(txt(diz(DONO, '/ativar tudo')), /Ativado: tudo/);
+assert.match(txt(diz(DONO, '/desativar zoeira')), /Desativado: Zoeira/);
+assert.strictEqual(diz(ZE, '/maisgay').length, 0);
+assert.match(txt(diz(DONO, '/ativar tudo')), /Ativado: tudo/);
+assert.ok(!bot.funcaoAtiva('zoeira'), 'ativar tudo não mexe na zoeira');
+diz(DONO, '/ativar zoeira');
 assert.ok(bot.funcaoAtiva('zoeira'));
 console.log('✅ funções liga/desliga: ok');

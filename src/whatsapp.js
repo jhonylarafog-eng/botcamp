@@ -47,6 +47,11 @@ if (!store.data.funcoesTudoDesligado1) {
   store.data.funcoesTudoDesligado1 = true;
   bot.funcoes.definir(Object.keys(require('./funcoes').FUNCOES), false);
 }
+// o castigo, o mutar e a zoeira voltam e ficam fora do "desativar tudo" (pedido do dono)
+if (!store.data.funcoesFicam1) {
+  store.data.funcoesFicam1 = true;
+  bot.funcoes.definir(require('./funcoes').FICAM, true);
+}
 // grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
 const { deveProcessar, jaVista, recente } = require('./entrada');
@@ -813,7 +818,7 @@ async function processar(sock, m) {
   }
 
   // mutado: apaga a mensagem na hora e não deixa ela chegar em mais nada (comandos, contagem, votos...)
-  if (!m.key.fromMe && bot.funcaoAtiva('moderacao')) { // moderação desligada pelo dono: ninguém é apagado
+  if (!m.key.fromMe && bot.funcaoAtiva('mute')) { // mutar desligado pelo dono: ninguém é apagado
     try {
       if (await estaMutado(sock, chatId, senderId)) {
         const c = desembrulhar(m.message);

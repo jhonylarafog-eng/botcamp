@@ -110,7 +110,7 @@ Depois disso o campeonato segue normal (`cria`, `/sala`, `/placar`, `/confirmar`
 
 ## Ligar e desligar funções (só o dono, pelo grupo)
 Vale pra todos os grupos. O campeonato e os jogos nunca desligam por aqui (jogo tem o `/desativar <jogo>` próprio).
-- `/desativar tudo` / `/ativar tudo` — boas-vindas, gols e assistências, rankings, Puskas, moderação (/mutar, /ban, advertências, /marcar, /votacao; o /fechar e o /abrir continuam), castigo (comandos; quem já está de castigo continua) e zoeira.
+- `/desativar tudo` / `/ativar tudo` — boas-vindas, gols e assistências, rankings, Puskas, moderação (/ban, advertências, /marcar, /votacao; o /fechar e o /abrir continuam). O castigo, o mutar (/mutar, /desmutar, /mutados — apaga até de admin) e a zoeira ficam ligados (só desligam com `/desativar castigo`, `/desativar mutar` ou `/desativar zoeira`).
 - `/desativar bem-vindo`, `/desativar assistência e gol`, `/desativar rankings`... (`/ativar ...` liga). Também colado: `/desativartudo`, `/ativarbemvindo`.
 - `/funcoes` — mostra o que está ligado. Comando de função desligada é ignorado em silêncio (pode ser de outro bot), e o `/ajuda` só mostra o que está ligado.
 - Na primeira subida desta versão tudo foi desligado (pedido do dono), menos o camp e os jogos.
