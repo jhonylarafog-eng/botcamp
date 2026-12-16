@@ -425,6 +425,23 @@ async function mudarAdmins(sock, chatId, ids, acao) {
   return erros;
 }
 const numId = (x) => String(x).split('@')[0].split(':')[0];
+// número de telefone -> LID (guardado em store.data.lidDe pra não perguntar toda vez)
+async function lidsDoNumero(sock, n) {
+  const mapa = (store.data.lidDe = store.data.lidDe || {});
+  if (/^\d{14,}$/.test(n) && !/^55/.test(n)) return [n]; // já é um LID
+  if (mapa[n]) return [mapa[n]];
+  try {
+    const r = await sock.onWhatsApp(`${n}@s.whatsapp.net`);
+    const lid = r && r[0] && r[0].lid ? numId(r[0].lid) : null;
+    if (lid) { mapa[n] = lid; store.salvarAgora(); return [lid]; }
+  } catch (e) { console.error('[trancar] não achei o LID de um número protegido:', e.message); }
+  try { // outro caminho: o mapa de LIDs do próprio Baileys
+    const lm = sock.signalRepository && sock.signalRepository.lidMapping;
+    const lid = lm && lm.getLIDForPN ? await lm.getLIDForPN(`${n}@s.whatsapp.net`) : null;
+    if (lid) { mapa[n] = numId(lid); store.salvarAgora(); return [numId(lid)]; }
+  } catch (e) { /* segue */ }
+  return [];
+}
 async function trancarGrupo(sock, chatId, manterIds) {
   try {
     const meta = await sock.groupMetadata(chatId);
@@ -433,6 +450,11 @@ async function trancarGrupo(sock, chatId, manterIds) {
     // sempre ficam admin: FECHAR_MANTER (servidor) e quem o dono marcou com /manteradm (ex.: os donos do outro bot, que tira o admin do nosso bot se mexerem neles)
     const fixos = [...(process.env.FECHAR_MANTER || '').split(/[,\s]+/), ...(store.data.manterAdm || [])].map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
     for (const id of [...manterIds, ...fixos]) for (const f of await participanteDe(sock, chatId, id)) manter.add(numId(f));
+    // nos grupos com LID o WhatsApp não mostra o número de telefone dos participantes: descobre o LID de cada número fixo
+    for (const n of fixos) for (const l of await lidsDoNumero(sock, n)) manter.add(numId(l));
+    const achados = fixos.filter((n) => meta.participants.some((p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean)
+      .some((f) => numId(f) === n || (store.data.lidDe || {})[n] === numId(f))));
+    console.log(`[trancar] ${chatId}: protegidos achados no grupo: ${achados.length}/${fixos.length}`);
     const ehManter = (p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)));
     if (!meta.participants.some((p) => p.admin && ehManter(p))) { // sem nenhum admin marcado, ninguém conseguiria abrir depois
       lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Marque um *admin* do grupo (o que vai continuar falando). Não fechei nada.' }));
