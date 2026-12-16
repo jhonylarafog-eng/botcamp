@@ -38,6 +38,7 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
 (dono) /manteradm @fulano — quem nunca perde o admin no /fechar grupo eu (ex.: os donos do outro bot) · /tirarmanteradm @fulano · /manteradms — lista
+(dono) /bloquearfechar @fulano — admin que não pode usar o /fechar nem o /abrir · /desbloquearfechar @fulano · /bloqueadosfechar — lista
 Quando o grupo abre e o admin volta, o bot manda /addadmin @fulano de cada um, pra eles voltarem a ser ADM do outro bot
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
 /votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir). Não abre com campeonato rolando
@@ -230,6 +231,23 @@ class Bot {
         const m = norm(args).match(/\b(x[123])\b/);
         if (!m) return say('Use assim: /iniciarcampx1, /iniciarcampx2 ou /iniciarcampx3 (admin: coloque *aleatorio* no final pro modo aleatório).');
         return this.iniciarCamp(ctx, camp, m[1], args);
+      }
+      case 'bloquearfechar': case 'desbloquearfechar': case 'bloqueadosfechar': { // dono: quem não pode usar o /fechar nem o /abrir, mesmo sendo admin
+        const ids = [msg.senderId, ...(msg.formasAutor || []), ...Object.values(msg.formas || {}).flat()];
+        if (!this.jogos.ehDono(ids)) return say('Só o dono do bot usa esse comando.');
+        const d = this.store.data;
+        d.bloqueadosFechar = d.bloqueadosFechar || [];
+        const alvos = [...(msg.mentions || []), ...(msg.quoted && msg.quoted.senderId ? [msg.quoted.senderId] : []),
+          ...(String(args).match(/\d{10,15}/g) || [])].map((x) => this.chaveId(x)).filter((k, i, a) => k && a.indexOf(k) === i);
+        if (cmd === 'bloqueadosfechar' || !alvos.length) {
+          const fixos = (process.env.FECHAR_BLOQUEADOS || '').split(/[,\s]+/).filter(Boolean).length;
+          return say(`🚫 *Não podem usar /fechar nem /abrir:*\n${d.bloqueadosFechar.length ? d.bloqueadosFechar.map((k) => `• @${k}`).join('\n') : '(ninguém marcado aqui)'}` +
+            `${fixos ? `\n+ ${fixos} número(s) fixo(s) configurado(s) no servidor` : ''}\n\nUse /bloquearfechar @fulano pra bloquear e /desbloquearfechar @fulano pra liberar.`, d.bloqueadosFechar.map((k) => `${k}@s.whatsapp.net`));
+        }
+        if (cmd === 'bloquearfechar') for (const k of alvos) { if (!d.bloqueadosFechar.includes(k)) d.bloqueadosFechar.push(k); }
+        else d.bloqueadosFechar = d.bloqueadosFechar.filter((k) => !alvos.includes(k));
+        this.store.salvar();
+        return say(`${cmd === 'bloquearfechar' ? '🚫' : '✅'} ${alvos.map((k) => `@${k}`).join(' ')} ${cmd === 'bloquearfechar' ? 'não pode mais usar' : 'pode usar de novo'} o /fechar e o /abrir.`, alvos.map((k) => `${k}@s.whatsapp.net`));
       }
       case 'manteradm': case 'tirarmanteradm': case 'manteradms': { // dono: quem o /fechar grupo eu NUNCA tira o admin (ex.: os donos do outro bot e o próprio outro bot)
         const ids = [msg.senderId, ...(msg.formasAutor || []), ...Object.values(msg.formas || {}).flat()];

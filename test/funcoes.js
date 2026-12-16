@@ -99,4 +99,11 @@ assert.deepStrictEqual(store.data.manterAdm, ['5564900000009']);
 // o /fechar grupo eu continua funcionando com tudo desligado
 diz(DONO, '/desativar tudo');
 assert.ok(diz(ADMIN, '/fechar grupo eu').some((r) => r.trancar));
+// /bloquearfechar (só o dono)
+assert.match(txt(diz(ADMIN, '/bloquearfechar @5567900000007', { mentions: ['5567900000007@s.whatsapp.net'] })), /Só o dono/);
+assert.match(txt(diz(DONO, '/bloquearfechar @5567900000007', { mentions: ['5567900000007@s.whatsapp.net'] })), /não pode mais usar/);
+assert.deepStrictEqual(store.data.bloqueadosFechar, ['5567900000007']);
+assert.match(txt(diz(DONO, '/bloqueadosfechar')), /5567900000007/);
+assert.match(txt(diz(DONO, '/desbloquearfechar @5567900000007', { mentions: ['5567900000007@s.whatsapp.net'] })), /pode usar de novo/);
+assert.deepStrictEqual(store.data.bloqueadosFechar, []);
 console.log('✅ funções liga/desliga: ok');

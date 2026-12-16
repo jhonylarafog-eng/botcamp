@@ -110,6 +110,7 @@ Depois disso o campeonato segue normal (`cria`, `/sala`, `/placar`, `/confirmar`
 
 ## /fechar grupo eu e o outro bot
 - Quem está em `FECHAR_MANTER` (variável no servidor) ou foi marcado pelo dono com `/manteradm @fulano` nunca perde o admin no `/fechar grupo eu` (ex.: os donos do outro bot, que tira o admin do nosso bot se mexerem neles, e o próprio outro bot). `/tirarmanteradm @fulano` tira, `/manteradms` lista.
+- `FECHAR_BLOQUEADOS` (servidor) e `/bloquearfechar @fulano` (dono): admin que não pode usar o `/fechar` nem o `/abrir`. `/desbloquearfechar @fulano` libera, `/bloqueadosfechar` lista.
 - Quando o grupo abre (do jeito que for) e o admin de todo mundo volta, o bot manda `/addadmin @fulano` de cada um no grupo, pra eles voltarem a ser ADM do outro bot — sem flood: 4 de cada vez, com pausa entre os lotes, espalhado em ~30 min (a fila continua se o bot reiniciar) (`CMD_ADDADMIN` muda o comando; `nao` desliga).
 
 ## Ligar e desligar funções (só o dono, pelo grupo)

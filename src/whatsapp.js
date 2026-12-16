@@ -455,6 +455,17 @@ async function conferirProtegidos(sock) {
     console.log(`[protegidos] final ${n.slice(-4)}: LID ${lids.length ? 'ok' : 'NÃO ACHADO'} · está em ${em.length} grupo(s), admin em ${adm.length}: ${adm.map((g) => g.subject).join(' | ')}`);
   }
 }
+// bloqueados do /fechar e /abrir: números do servidor (FECHAR_BLOQUEADOS) + os marcados pelo dono (/bloquearfechar)
+async function bloqueadoFechar(sock, formas) {
+  const nums = [...(process.env.FECHAR_BLOQUEADOS || '').split(/[,\s]+/), ...(store.data.bloqueadosFechar || [])].map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
+  if (!nums.length) return false;
+  const meus = new Set((formas || []).map(numId));
+  for (const n of nums) {
+    if (meus.has(n)) return true;
+    for (const l of await lidsDoNumero(sock, n)) if (meus.has(numId(l))) return true;
+  }
+  return false;
+}
 async function trancarGrupo(sock, chatId, manterIds) {
   try {
     const meta = await sock.groupMetadata(chatId);
@@ -965,8 +976,13 @@ async function processar(sock, m) {
   }
   // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
   let formasAutor = null;
-  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?|(des)?bloquearfechar|bloqueadosfechar)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
+    // quem o dono bloqueou (FECHAR_BLOQUEADOS ou /bloquearfechar) não usa o /fechar nem o /abrir, mesmo sendo admin
+    if (/^\S{1}(fechar|abrir)(\s|$)/i.test(semAcento) && await bloqueadoFechar(sock, formasAutor)) {
+      lembrarEnviado(await sock.sendMessage(chatId, { text: '🚫 Você não tem permissão pra usar esse comando.' }, { quoted: m }));
+      return;
+    }
   }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
   let membros = null;
