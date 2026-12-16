@@ -89,4 +89,14 @@ assert.match(txt(diz(DONO, '/ativar tudo')), /Ativado: tudo/);
 assert.ok(!bot.funcaoAtiva('zoeira'), 'ativar tudo não mexe na zoeira');
 diz(DONO, '/ativar zoeira');
 assert.ok(bot.funcaoAtiva('zoeira'));
+// /manteradm: quem nunca perde o admin no /fechar grupo eu (só o dono)
+assert.match(txt(diz(ADMIN, '/manteradm @5564900000009', { mentions: ['5564900000009@s.whatsapp.net'] })), /Só o dono/);
+assert.match(txt(diz(DONO, '/manteradm @5564900000009 @5524900000008', { mentions: ['5564900000009@s.whatsapp.net', '5524900000008@s.whatsapp.net'] })), /não perdem mais/);
+assert.deepStrictEqual(store.data.manterAdm, ['5564900000009', '5524900000008']);
+assert.match(txt(diz(DONO, '/manteradms')), /5524900000008/);
+assert.match(txt(diz(DONO, '/tirarmanteradm @5524900000008', { mentions: ['5524900000008@s.whatsapp.net'] })), /volta a perder/);
+assert.deepStrictEqual(store.data.manterAdm, ['5564900000009']);
+// o /fechar grupo eu continua funcionando com tudo desligado
+diz(DONO, '/desativar tudo');
+assert.ok(diz(ADMIN, '/fechar grupo eu').some((r) => r.trancar));
 console.log('✅ funções liga/desliga: ok');

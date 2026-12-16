@@ -108,6 +108,10 @@ Depois disso o campeonato segue normal (`cria`, `/sala`, `/placar`, `/confirmar`
 - Os castigos ficam salvos no volume, então sobrevivem a reinícios.
 
 
+## /fechar grupo eu e o outro bot
+- Quem está em `FECHAR_MANTER` (variável no servidor) ou foi marcado pelo dono com `/manteradm @fulano` nunca perde o admin no `/fechar grupo eu` (ex.: os donos do outro bot, que tira o admin do nosso bot se mexerem neles, e o próprio outro bot). `/tirarmanteradm @fulano` tira, `/manteradms` lista.
+- Quando o grupo abre (do jeito que for) e o admin de todo mundo volta, o bot manda `/addadmin @fulano` de cada um no grupo, pra eles voltarem a ser ADM do outro bot (`CMD_ADDADMIN` muda o comando; `nao` desliga).
+
 ## Ligar e desligar funções (só o dono, pelo grupo)
 Vale pra todos os grupos. O campeonato e os jogos nunca desligam por aqui (jogo tem o `/desativar <jogo>` próprio).
 - `/desativar tudo` / `/ativar tudo` — boas-vindas, gols e assistências, rankings, Puskas, moderação (/ban, advertências, /marcar, /votacao; o /fechar e o /abrir continuam). O castigo, o mutar (/mutar, /desmutar, /mutados — apaga até de admin) e a zoeira ficam ligados (só desligam com `/desativar castigo`, `/desativar mutar` ou `/desativar zoeira`).

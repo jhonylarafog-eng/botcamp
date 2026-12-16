@@ -37,6 +37,8 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 /mutar @fulano — (admin) tudo que a pessoa mandar no grupo é apagado automaticamente, mesmo sendo admin (dá pra marcar várias, ou responder a mensagem dela)
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
+(dono) /manteradm @fulano — quem nunca perde o admin no /fechar grupo eu (ex.: os donos do outro bot) · /tirarmanteradm @fulano · /manteradms — lista
+Quando o grupo abre e o admin volta, o bot manda /addadmin @fulano de cada um, pra eles voltarem a ser ADM do outro bot
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
 /votacao — (admin) manda uma enquete X2 ou X3 e fecha o grupo (libere com /abrir). Não abre com campeonato rolando
 /ban @fulano [motivo] — (admin) tira a pessoa do grupo
@@ -228,6 +230,25 @@ class Bot {
         const m = norm(args).match(/\b(x[123])\b/);
         if (!m) return say('Use assim: /iniciarcampx1, /iniciarcampx2 ou /iniciarcampx3 (admin: coloque *aleatorio* no final pro modo aleatório).');
         return this.iniciarCamp(ctx, camp, m[1], args);
+      }
+      case 'manteradm': case 'tirarmanteradm': case 'manteradms': { // dono: quem o /fechar grupo eu NUNCA tira o admin (ex.: os donos do outro bot e o próprio outro bot)
+        const ids = [msg.senderId, ...(msg.formasAutor || []), ...Object.values(msg.formas || {}).flat()];
+        if (!this.jogos.ehDono(ids)) return say('Só o dono do bot usa esse comando.');
+        const d = this.store.data;
+        d.manterAdm = d.manterAdm || [];
+        const alvos = [...(msg.mentions || []), ...(msg.quoted && msg.quoted.senderId ? [msg.quoted.senderId] : []),
+          ...(String(args).match(/\d{10,15}/g) || [])].map((x) => this.chaveId(x)).filter((k, i, a) => k && a.indexOf(k) === i);
+        if (cmd === 'manteradms' || !alvos.length) {
+          const fixos = (process.env.FECHAR_MANTER || '').split(/[,\s]+/).filter(Boolean).length;
+          return say(`🛡️ *Nunca perdem o admin no /fechar grupo eu:*\n${d.manterAdm.length ? d.manterAdm.map((k) => `• @${k}`).join('\n') : '(ninguém marcado aqui)'}` +
+            `${fixos ? `\n+ ${fixos} número(s) fixo(s) configurado(s) no servidor` : ''}\n\nUse /manteradm @fulano pra colocar e /tirarmanteradm @fulano pra tirar.`, d.manterAdm.map((k) => `${k}@s.whatsapp.net`));
+        }
+        if (cmd === 'manteradm') for (const k of alvos) { if (!d.manterAdm.includes(k)) d.manterAdm.push(k); }
+        else d.manterAdm = d.manterAdm.filter((k) => !alvos.includes(k));
+        this.store.salvar();
+        return say(cmd === 'manteradm'
+          ? `🛡️ ${alvos.map((k) => `@${k}`).join(' ')} não perde${alvos.length > 1 ? 'm' : ''} mais o admin no /fechar grupo eu.`
+          : `✅ ${alvos.map((k) => `@${k}`).join(' ')} volta${alvos.length > 1 ? 'm' : ''} a perder o admin no /fechar grupo eu.`, alvos.map((k) => `${k}@s.whatsapp.net`));
       }
       case 'ignorarbot': case 'designorarbot': { // admin: tira (ou devolve) alguém da escolha do /maisgay — pra não cair em outro bot
         if (!msg.isAdmin) return say('Só admin usa isso.');

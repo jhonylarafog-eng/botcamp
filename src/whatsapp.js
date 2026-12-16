@@ -7,6 +7,8 @@
 //   PORT        porta da página web. Padrão: 3000
 //   PREFIX      prefixo dos comandos. Padrão: /
 //   PROTEGIDOS  números blindados do /castigo, separados por vírgula. Ex.: 5511999998888,5511988887777
+//   FECHAR_MANTER números que nunca perdem o admin no /fechar grupo eu (ex.: donos do outro bot e o próprio outro bot)
+//   CMD_ADDADMIN comando do outro bot pra devolver o ADM dele depois que o grupo abre (padrão /addadmin; "nao" desliga)
 //   DONOS       (opcional) números do dono, que autorizam os grupos do bot. Se não existir, usa PROTEGIDOS
 
 const fs = require('fs');
@@ -428,7 +430,9 @@ async function trancarGrupo(sock, chatId, manterIds) {
     const meta = await sock.groupMetadata(chatId);
     const eu = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map(numId));
     const manter = new Set();
-    for (const id of manterIds) for (const f of await participanteDe(sock, chatId, id)) manter.add(numId(f));
+    // sempre ficam admin: FECHAR_MANTER (servidor) e quem o dono marcou com /manteradm (ex.: os donos do outro bot, que tira o admin do nosso bot se mexerem neles)
+    const fixos = [...(process.env.FECHAR_MANTER || '').split(/[,\s]+/), ...(store.data.manterAdm || [])].map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
+    for (const id of [...manterIds, ...fixos]) for (const f of await participanteDe(sock, chatId, id)) manter.add(numId(f));
     const ehManter = (p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).some((f) => manter.has(numId(f)));
     if (!meta.participants.some((p) => p.admin && ehManter(p))) { // sem nenhum admin marcado, ninguém conseguiria abrir depois
       lembrarEnviado(await sock.sendMessage(chatId, { text: '⚠️ Marque um *admin* do grupo (o que vai continuar falando). Não fechei nada.' }));
@@ -454,6 +458,20 @@ async function trancarGrupo(sock, chatId, manterIds) {
   }
 }
 
+// depois que o admin volta, manda /addadmin @fulano de cada um no grupo, pra virarem ADM do outro bot de novo (o outro bot não faz sozinho)
+const CMD_ADDADMIN = process.env.CMD_ADDADMIN || '/addadmin';
+async function addAdminOutroBot(sock, chatId, ids) {
+  if (!ids.length || CMD_ADDADMIN === 'nao') return;
+  await dormir(3000); // dá tempo do outro bot ver que eles voltaram a ser admin do grupo
+  for (const id of ids) {
+    const formas = await participanteDe(sock, chatId, id);
+    const jid = formas.find((f) => String(f).endsWith('@s.whatsapp.net')) || formas[0] || id;
+    lembrarEnviado(await sock.sendMessage(chatId, { text: `${CMD_ADDADMIN} @${numId(jid)}`, mentions: [jid] }));
+    await dormir(2500);
+  }
+  console.log(`[trancar] ${chatId}: ${ids.length} ${CMD_ADDADMIN} enviado(s)`);
+}
+
 // devolve o admin de quem foi rebaixado pelo /fechar @fulano (chamado pelo /abrir)
 const devolvendo = new Set();
 async function devolverAdmins(sock, chatId) {
@@ -462,6 +480,8 @@ async function devolverAdmins(sock, chatId) {
   devolvendo.add(chatId);
   try {
     const faltou = await mudarAdmins(sock, chatId, lista, 'promote');
+    const voltaram = lista.filter((id) => !faltou.some((f) => numId(f) === numId(id)));
+    addAdminOutroBot(sock, chatId, voltaram).catch((e) => console.error('[trancar] /addadmin falhou:', e.message));
     if (faltou.length) { // o que não voltou continua na lista, pra um novo /abrir tentar de novo
       store.data.trancados[chatId] = lista.filter((id) => faltou.some((f) => numId(f) === numId(id)));
       store.salvarAgora();
@@ -876,7 +896,7 @@ async function processar(sock, m) {
   }
   // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
   let formasAutor = null;
-  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
   }
   // /completar: precisa da lista de membros do grupo (todas as formas de id de cada um)
