@@ -460,16 +460,50 @@ async function trancarGrupo(sock, chatId, manterIds) {
 
 // depois que o admin volta, manda /addadmin @fulano de cada um no grupo, pra virarem ADM do outro bot de novo (o outro bot não faz sozinho)
 const CMD_ADDADMIN = process.env.CMD_ADDADMIN || '/addadmin';
+// Sem flood: vai em lotes de LOTE_ADDADMIN, com uma pausa entre os lotes, espalhando tudo em ~30 min.
+// A fila fica salva (store.data.filaAddAdmin), então continua de onde parou se o bot reiniciar.
+const LOTE_ADDADMIN = 4;
+const JANELA_ADDADMIN = 30 * 60_000; // meia hora pra devolver todo mundo
+const processandoAddAdmin = new Set();
 async function addAdminOutroBot(sock, chatId, ids) {
   if (!ids.length || CMD_ADDADMIN === 'nao') return;
+  const filas = (store.data.filaAddAdmin = store.data.filaAddAdmin || {});
+  const f = filas[chatId] || { ids: [], pausa: 0 };
+  for (const id of ids) if (!f.ids.some((x) => numId(x) === numId(id))) f.ids.push(id);
+  const lotes = Math.ceil(f.ids.length / LOTE_ADDADMIN);
+  // pausa entre lotes: divide a meia hora pelos lotes (entre 1 e 8 min)
+  f.pausa = lotes > 1 ? Math.min(8 * 60_000, Math.max(60_000, Math.floor(JANELA_ADDADMIN / (lotes - 1)))) : 0;
+  filas[chatId] = f;
+  store.salvarAgora();
   await dormir(3000); // dá tempo do outro bot ver que eles voltaram a ser admin do grupo
-  for (const id of ids) {
-    const formas = await participanteDe(sock, chatId, id);
-    const jid = formas.find((f) => String(f).endsWith('@s.whatsapp.net')) || formas[0] || id;
-    lembrarEnviado(await sock.sendMessage(chatId, { text: `${CMD_ADDADMIN} @${numId(jid)}`, mentions: [jid] }));
-    await dormir(2500);
+  rodarFilaAddAdmin(chatId);
+}
+async function rodarFilaAddAdmin(chatId) {
+  if (processandoAddAdmin.has(chatId)) return;
+  processandoAddAdmin.add(chatId);
+  try {
+    for (;;) {
+      const f = (store.data.filaAddAdmin || {})[chatId];
+      if (!f || !f.ids.length) { if (store.data.filaAddAdmin) delete store.data.filaAddAdmin[chatId]; store.salvarAgora(); break; }
+      const sock = estado.conectado ? sockAtual : null;
+      if (!sock) break; // sem conexão: retoma quando reconectar
+      const lote = f.ids.slice(0, LOTE_ADDADMIN);
+      for (const id of lote) {
+        const formas = await participanteDe(sock, chatId, id);
+        const jid = formas.find((x) => String(x).endsWith('@s.whatsapp.net')) || formas[0] || id;
+        lembrarEnviado(await sock.sendMessage(chatId, { text: `${CMD_ADDADMIN} @${numId(jid)}`, mentions: [jid] }));
+        f.ids = f.ids.filter((x) => x !== id);
+        store.salvarAgora();
+        await dormir(4000);
+      }
+      console.log(`[trancar] ${chatId}: ${lote.length} ${CMD_ADDADMIN} enviado(s), faltam ${f.ids.length}`);
+      if (f.ids.length) await dormir(f.pausa || 60_000);
+    }
+  } catch (e) {
+    console.error('[trancar] fila do /addadmin:', e.message);
+  } finally {
+    processandoAddAdmin.delete(chatId);
   }
-  console.log(`[trancar] ${chatId}: ${ids.length} ${CMD_ADDADMIN} enviado(s)`);
 }
 
 // devolve o admin de quem foi rebaixado pelo /fechar @fulano (chamado pelo /abrir)
@@ -1068,6 +1102,7 @@ async function conectar() {
           try { if (!(await sock.groupMetadata(gid)).announce) await devolverAdmins(sock, gid); } catch (e) { /* tenta na próxima conexão */ }
         }
       }, 8000);
+      setTimeout(() => { for (const gid of Object.keys(store.data.filaAddAdmin || {})) rodarFilaAddAdmin(gid); }, 15000); // retoma os /addadmin que faltavam
       varrerTodos(sock).catch(() => {}); // confere os castigos logo ao conectar
       dormir(4000).then(() => conferirGrupos(sock)); // lista os grupos do bot e autoriza os que já existem (1ª vez)
       if (!jogosRearmados) { jogosRearmados = true; bot.jogos.rearmar(); } // retoma os prazos de jogos que estavam rolando
