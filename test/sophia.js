@@ -163,13 +163,46 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await esperar();
     assert.strictEqual(chamadas.claude.length, 1);
   });
-  await teste('nunca manda lembrete sozinha', async () => {
-    const { v, sock, horas } = montar({ respostas: ['oi'], inicio: '2026-12-22T15:00:00Z' });
+  await teste('não manda os lembretes do Estúdio Digital', async () => {
+    const { v, sock, horas, enviadas } = montar({ respostas: ['oi'], inicio: '2026-12-22T15:00:00Z' });
     await v.receber(sock, msgTexto('oi', { messageTimestamp: Math.floor(new Date('2026-12-22T15:00:00Z').getTime() / 1000) }));
     await esperar();
     horas(30);
     assert.strictEqual(await v.verificarLembretes(), 0);
-    assert.strictEqual(v.iniciarLembretes(), null);
+    assert.ok(!enviadas.some((e) => /foto de estúdio/.test(e.texto)));
+    const t = v.iniciarLembretes(); clearInterval(t);
+  });
+  await teste('maior de idade sem link: depois de 3 respostas ela manda o link sozinha', async () => {
+    const { v, sock, enviadas } = montar({ respostas: ['oii', 'que legal\n[[IDADE|30]]', 'kkk', 'sério?', 'nossa'] });
+    await v.receber(sock, msgTexto('oi')); await esperar();
+    await v.receber(sock, msgTexto('tenho 30')); await esperar();
+    await v.receber(sock, msgTexto('trabalho com moto')); await esperar();
+    assert.ok(!textos(enviadas).includes(LINK)); // ainda cedo
+    await v.receber(sock, msgTexto('faz frio aí?')); await esperar();
+    assert.ok(textos(enviadas).includes(LINK));
+    assert.ok(textos(enviadas).some((t) => t.includes('surpresinha') || t.includes('coisinhas')));
+    const n = enviadas.length;
+    await v.receber(sock, msgTexto('legal')); await esperar();
+    assert.strictEqual(textos(enviadas).filter((t) => t === LINK).length, 1); // só uma vez
+    assert.ok(enviadas.length > n);
+  });
+  await teste('maior que parou de responder: depois de 40 min recebe o link uma vez (entre 9h e 23h)', async () => {
+    const { v, sock, enviadas, horas } = montar({ respostas: ['legal\n[[IDADE|25]]'], inicio: '2026-12-22T15:00:00Z' });
+    await v.receber(sock, msgTexto('tenho 25')); await esperar();
+    horas(0.5);
+    assert.strictEqual(await v.verificarOfertaSophia(), 0); // ainda cedo
+    horas(0.25);
+    assert.strictEqual(await v.verificarOfertaSophia(), 1);
+    assert.ok(textos(enviadas).includes(LINK));
+    horas(3);
+    assert.strictEqual(await v.verificarOfertaSophia(), 0); // nunca de novo
+  });
+  await teste('quem não disse a idade (ou é menor) nunca recebe o link sozinho', async () => {
+    const { v, sock, enviadas, horas } = montar({ respostas: ['oii', 'kkk', 'legal', 'sério'], inicio: '2026-12-22T15:00:00Z' });
+    for (const t of ['oi', 'de boa', 'nada', 'sei la']) { await v.receber(sock, msgTexto(t)); await esperar(); }
+    horas(3);
+    assert.strictEqual(await v.verificarOfertaSophia(), 0);
+    assert.ok(!textos(enviadas).includes(LINK));
   });
   await teste('Gemini também funciona como provedor', async () => {
     const { v, sock, chamadas, enviadas } = montar({ env: { ANTHROPIC_API_KEY: '', GEMINI_API_KEY: 'gk' }, respostas: ['oii 😊'] });

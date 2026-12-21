@@ -62,6 +62,12 @@ const LEMBRETES = [
 ];
 const LINK_SOPHIA = 'https://site-sophia-production.up.railway.app';
 const DESPEDIDA_MENOR = 'aaa vc é novinho demais pra conversar comigo 😅 se cuida, tá? tchau';
+// o link do pack vai pra TODO maior de idade (pedido do dono): se a conversa não chegou nele, a Sophia manda assim
+const OFERTAS_SOPHIA = [
+  'ó bebê, tenho uma surpresinha pra vc aqui 🙈 acho que vc vai gostar bastante',
+  'ei, separei umas coisinhas pra vc ver 🙈 acho que vc vai curtir',
+  'tenho uma surpresinha pra vc bebê, dá uma olhada 💗',
+];
 const primeiroNome = (nome) => {
   const p = String(nome || '').trim().split(/\s+/)[0];
   return /^[\p{L}]{2,15}$/u.test(p) ? p : '';
@@ -145,6 +151,8 @@ function criarVendas(opcoes = {}) {
   const ativo = String(env.VENDAS_ATIVO || '').toLowerCase() === 'sim';
   const sophia = String(env.VENDAS_PERSONA || '').toLowerCase() === 'sophia';
   const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
+  const ofertaApos = Number(env.SOPHIA_OFERTA_APOS || 3); // respostas depois de saber que é maior, sem link, até ela mandar sozinha
+  const ofertaSumiuMs = Number(env.SOPHIA_OFERTA_SUMIU_MIN || 40) * 60_000; // pessoa parou de responder sem ter recebido o link
   const modelo = env.VENDAS_MODELO || 'claude-haiku-5-5';
   const modeloGemini = env.VENDAS_MODELO_GEMINI || 'gemini-flash-latest';
   const provedor = String(env.VENDAS_PROVEDOR || (env.ANTHROPIC_API_KEY ? 'claude' : env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
@@ -782,6 +790,18 @@ function criarVendas(opcoes = {}) {
         await avisarDono(`🙋 Cliente precisa de você\n${quem}\n\nMotivo: ${a.motivo || '(não informado)'}\n\nO atendente já parou de responder ali. Para religar, escreva /ia nessa conversa.`);
       }
     }
+
+    // maior de idade que ainda não recebeu o link: depois de algumas respostas, ela manda sozinha
+    if (sophia && chat.idade >= 18 && !chat.linkEnviado && !chat.pausado && !chat.bloqueadoSempre) {
+      chat.respostasAdulto = (chat.respostasAdulto || 0) + 1;
+      salvar();
+      // conversa um pouco antes: pelo menos 3 respostas depois da idade e 4 mensagens da pessoa no total
+      const falas = chat.historico.filter((x) => x.role === 'user').length;
+      if (chat.respostasAdulto >= ofertaApos && falas >= 4) {
+        await dormir(2500);
+        await enviarOfertaSophia(sock, jid, chat);
+      }
+    }
   }
 
   // ---------- lembretes pra quem sumiu ----------
@@ -849,7 +869,53 @@ function criarVendas(opcoes = {}) {
     return enviados;
   }
 
+  // ---------- Sophia: link do pack pra todo maior de idade ----------
+  async function enviarOfertaSophia(sock, jid, chat) {
+    if (chat.linkEnviado || chat.pausado || chat.bloqueadoSempre || !(chat.idade >= 18)) return false;
+    const frase = OFERTAS_SOPHIA[soDigitos(jid).length % OFERTAS_SOPHIA.length];
+    const texto = `${frase}\n\n${linkSophia}`;
+    chat.linkEnviado = true; chat.ofertaAuto = true;
+    anotar(chat, 'assistant', texto);
+    salvar();
+    try {
+      await enviar(sock, jid, texto);
+      chat.ultimaRespostaBot = agora().getTime();
+      salvar();
+      log.log(`[sophia] link do pack enviado: ${jid.split('@')[0]}`);
+      return true;
+    } catch (e) {
+      log.error('[sophia] falha ao mandar o link:', e.message);
+      return false;
+    }
+  }
+
+  // quem parou de responder (maior de idade, sem link ainda) recebe o link uma vez, entre 9h e 23h
+  async function verificarOfertaSophia() {
+    const sock = opcoes.obterSock && opcoes.obterSock();
+    if (!ativo || !sophia || !sock) return 0;
+    const h = horaSP();
+    if (h < 9 || h >= 23) return 0;
+    const t = agora().getTime();
+    let enviados = 0;
+    for (const [jid, chat] of Object.entries(estado.chats)) {
+      if (enviados >= 10) break;
+      if (!(chat.idade >= 18) || chat.linkEnviado || chat.pausado || chat.bloqueadoSempre) continue;
+      if (pendentes.has(jid) || timers.has(jid) || !chat.ultimaRespostaBot) continue;
+      const parado = t - chat.ultimaRespostaBot;
+      if (parado < ofertaSumiuMs || parado > 3 * 24 * 3_600_000) continue;
+      let saiu = false;
+      await naFila(jid, async () => { saiu = await enviarOfertaSophia(sock, jid, chat); });
+      if (saiu) { enviados += 1; await dormir(10_000 + Math.floor(Math.random() * 20_000)); }
+    }
+    return enviados;
+  }
+
   function iniciarLembretes() {
+    if (ativo && sophia) {
+      const o = setInterval(() => verificarOfertaSophia().catch((e) => log.error('[sophia] oferta:', e.message)), 10 * 60_000);
+      if (o.unref) o.unref();
+      return o;
+    }
     if (ativo && prospec) {
       const p = setInterval(() => verificarProspeccao().catch((e) => log.error('[vendas] prospecção:', e.message)), 30_000);
       if (p.unref) p.unref();
@@ -860,7 +926,7 @@ function criarVendas(opcoes = {}) {
     return t;
   }
 
-  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, iniciarLembretes, _estado: () => estado };
+  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };
