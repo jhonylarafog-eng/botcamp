@@ -213,5 +213,23 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.deepStrictEqual(textos(enviadas), ['oii 😊']);
   });
 
+  await teste('Gemini sobrecarregado (503): tenta outro modelo e responde', async () => {
+    const urls = [];
+    let falhas = 2;
+    const fetch = async (url, opts) => {
+      urls.push(url);
+      if (falhas-- > 0) return { ok: false, status: 503, text: async () => 'high demand' };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'oii 😊' }] } }] }) };
+    };
+    const enviadas = [];
+    const sock = { sendMessage: async (j, c) => { enviadas.push(c.text); return { key: {} }; }, sendPresenceUpdate: async () => {}, readMessages: async () => {} };
+    const v = criarVendas({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 's-')), fetch, dormir: async () => {}, log: { error() {}, log() {} },
+      env: { VENDAS_ATIVO: 'sim', VENDAS_PERSONA: 'sophia', GEMINI_API_KEY: 'k', VENDAS_ESPERA_MS: '0' } });
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.deepStrictEqual(enviadas, ['oii 😊']);
+    assert.ok(urls[2].includes('gemini-flash-lite-latest'));
+  });
+
   console.log(`\n${ok} testes da sophia ok`);
 })();

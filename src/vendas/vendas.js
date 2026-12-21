@@ -311,11 +311,11 @@ function criarVendas(opcoes = {}) {
   });
 
   // Uma chamada ao Gemini. Devolve o texto da resposta ou lança erro.
-  async function chamarGemini(corpo) {
+  async function chamarGemini(corpo, modeloUsado = modeloGemini) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 45_000);
     try {
-      const r = await fetchImpl(`${API_GEMINI}/${modeloGemini}:generateContent`, {
+      const r = await fetchImpl(`${API_GEMINI}/${modeloUsado}:generateContent`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -350,13 +350,21 @@ function criarVendas(opcoes = {}) {
       contents: paraGemini(mensagens),
       generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
     };
+    // "high demand" (503) e limite (429) são comuns no plano grátis: tenta de novo e troca de modelo
+    const modelos = [...new Set([modeloGemini, ...String(env.VENDAS_MODELOS_RESERVA || 'gemini-flash-lite-latest,gemini-2.5-flash').split(/[,\s]+/).filter(Boolean)])];
+    const esperas = [2000, 4000, 8000];
     let ultimoErro;
-    for (let tentativa = 0; tentativa < 2; tentativa++) {
-      try {
-        return await chamarGemini(corpo);
-      } catch (e) {
-        ultimoErro = e;
-        if (tentativa === 0) await dormir(2500);
+    let n = 0;
+    for (const m of modelos) {
+      for (let tentativa = 0; tentativa < 2; tentativa++) {
+        try {
+          return await chamarGemini(corpo, m);
+        } catch (e) {
+          ultimoErro = e;
+          log.error(`[vendas] gemini (${m}) falhou: ${String(e.message).slice(0, 80)}`);
+          if (/ 40[0134] /.test(e.message + ' ') && !/ 429/.test(e.message)) break; // modelo não existe ou pedido inválido: pula pro próximo
+          await dormir(esperas[Math.min(n++, esperas.length - 1)]);
+        }
       }
     }
     throw ultimoErro;
@@ -599,6 +607,7 @@ function criarVendas(opcoes = {}) {
       }
     }
     chat.lembretes = 0; chat.ultimoLembrete = 0; // o cliente voltou a falar: zera a contagem
+    chat.tentativasIA = 0;
     if (c.tipo === 'texto') chat.parar = PARAR.test(c.texto);
     if (chat.pausado) return;
 
@@ -702,11 +711,25 @@ function criarVendas(opcoes = {}) {
       resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null,
         sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
     } catch (e) {
-      log.error(`[vendas] ${provedor} falhou:`, e.message);
+      log.error(`[vendas] ${provedor} falhou:`, String(e.message).slice(0, 160));
+      // a Sophia não deixa a pessoa no vácuo: tenta de novo daqui a pouco (até 3 vezes) com o que já está no histórico
+      if (sophia) {
+        chat.tentativasIA = (chat.tentativasIA || 0) + 1;
+        salvar();
+        if (chat.tentativasIA <= 3) {
+          const t = setTimeout(() => {
+            const h = chatDe(jid).historico;
+            if (!pendentes.has(jid) && h.length && h[h.length - 1].role === 'user') naFila(jid, () => responder(sock, jid, []));
+          }, 60_000 * chat.tentativasIA);
+          if (t.unref) t.unref();
+          return;
+        }
+      }
       await avisarDono(`⚠️ O atendente não conseguiu responder um cliente (${contato(jid, chat.nome)}). Pode ser limite de uso ou crédito da API acabando. Responda você por enquanto.`, 'falha-ia');
       return;
     }
 
+    chat.tentativasIA = 0;
     let { texto, acoes } = tirarMarcacoes(resposta);
     let menor = false;
     if (sophia) {
