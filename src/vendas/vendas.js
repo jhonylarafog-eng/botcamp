@@ -28,10 +28,14 @@
 //   VENDAS_LEMBRETE2_HORAS  quanto esperar depois do 1º pro 2º lembrete (padrão 24)
 //   VENDAS_LEMBRETE_MAX     máximo de lembretes por cliente (padrão 2)
 //   VENDAS_LEMBRETES_DIA    máximo de lembretes por dia no total (padrão 30)
+//   VENDAS_PERSONA=sophia   usa a Sophia (modelo virtual, vende o pack pelo site) no lugar do Estúdio Digital
+//   SOPHIA_LINK             link do site do pack (padrão: https://site-sophia-production.up.railway.app)
+//   SOPHIA_PRECO            preço que a Sophia fala (padrão: R$ 15,99)
 
 const fs = require('fs');
 const path = require('path');
 const { montarPrompt } = require('./prompt');
+const { montarPromptSophia } = require('./sophia');
 const P = require('./prospeccao');
 const { carregarExemplos } = require('./exemplos');
 
@@ -41,7 +45,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO|IDADE|MENOR)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -56,6 +60,8 @@ const LEMBRETES = [
     'Oi{ n}! Ainda consigo fazer a sua foto de estúdio. Se quiser seguir, me chama aqui. Se não for agora, tudo bem, qualquer coisa é só falar!',
   ],
 ];
+const LINK_SOPHIA = 'https://site-sophia-production.up.railway.app';
+const DESPEDIDA_MENOR = 'aaa vc é novinho demais pra conversar comigo 😅 se cuida, tá? tchau';
 const primeiroNome = (nome) => {
   const p = String(nome || '').trim().split(/\s+/)[0];
   return /^[\p{L}]{2,15}$/u.test(p) ? p : '';
@@ -137,6 +143,8 @@ function criarVendas(opcoes = {}) {
   const gerarId = opcoes.gerarId || (() => 'VND' + Math.random().toString(36).slice(2, 12).toUpperCase());
 
   const ativo = String(env.VENDAS_ATIVO || '').toLowerCase() === 'sim';
+  const sophia = String(env.VENDAS_PERSONA || '').toLowerCase() === 'sophia';
+  const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
   const modelo = env.VENDAS_MODELO || 'claude-haiku-5-5';
   const modeloGemini = env.VENDAS_MODELO_GEMINI || 'gemini-flash-latest';
   const provedor = String(env.VENDAS_PROVEDOR || (env.ANTHROPIC_API_KEY ? 'claude' : env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
@@ -145,7 +153,7 @@ function criarVendas(opcoes = {}) {
   const limiteDia = Number(env.VENDAS_LIMITE_DIA || 400);
   const limiteChatDia = Number(env.VENDAS_LIMITE_CHAT_DIA || 80);
   const idadeMaxMs = Number(env.VENDAS_IDADE_MAX_MIN || 240) * 60_000;
-  const lembretesOn = String(env.VENDAS_LEMBRETES || 'sim').toLowerCase() !== 'nao';
+  const lembretesOn = !sophia && String(env.VENDAS_LEMBRETES || 'sim').toLowerCase() !== 'nao'; // a Sophia nunca puxa conversa sozinha
   const lem1Ms = Number(env.VENDAS_LEMBRETE1_HORAS || 3) * 3_600_000;
   const lem2Ms = Number(env.VENDAS_LEMBRETE2_HORAS || 24) * 3_600_000;
   const lemMax = Number(env.VENDAS_LEMBRETE_MAX || 2);
@@ -263,7 +271,7 @@ function criarVendas(opcoes = {}) {
       form.append('language', 'pt');
       form.append('temperature', '0');
       form.append('response_format', 'json');
-      form.append('prompt', 'Conversa sobre pedido de foto de estúdio feita com IA, Estúdio Digital, Pix, Instagram.');
+      form.append('prompt', sophia ? 'Conversa informal no WhatsApp, gírias, kkk.' : 'Conversa sobre pedido de foto de estúdio feita com IA, Estúdio Digital, Pix, Instagram.');
       const r = await fetchImpl(API_GROQ, { method: 'POST', headers: { Authorization: `Bearer ${env.GROQ_API_KEY}` }, body: form });
       if (!r.ok) throw new Error('Groq ' + r.status);
       const j = await r.json();
@@ -276,7 +284,14 @@ function criarVendas(opcoes = {}) {
 
   // ---------- IA: Claude ou Gemini ----------
   const faseAtual = 'conversa';
-  const sistemaAtual = (fase = faseAtual, perfil = null, extra = {}) => (prospec ? P.montarPromptProspeccao : montarPrompt)({
+  const quando = () => agora().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'short' });
+  const sistemaAtual = (fase = faseAtual, perfil = null, extra = {}) => sophia ? montarPromptSophia({
+    link: linkSophia,
+    preco: env.SOPHIA_PRECO,
+    agora: quando(),
+    idade: extra.idade,
+    linkEnviado: !!extra.linkEnviado,
+  }) : (prospec ? P.montarPromptProspeccao : montarPrompt)({
     fase,
     perfil,
     saudacao: extra.saudacao,
@@ -515,7 +530,16 @@ function criarVendas(opcoes = {}) {
       if (prospec) return mensagemDoDono(jid, c, m.key);
       const chat = chatDe(jid);
       if (agora().getTime() - (chat.ultimoEnvio || 0) < 8000) return; // eco de algo que o atendente acabou de mandar
-      if (c.tipo === 'texto' && c.texto.trim().toLowerCase() === '/ia') {
+      const cmd = c.tipo === 'texto' ? c.texto.trim().toLowerCase() : '';
+      if (cmd === '/bloquear' || cmd === '/menor') {
+        // lista do dono: essa pessoa nunca mais recebe resposta automática (nem com /ia)
+        chat.bloqueadoSempre = true; chat.pausado = true; chat.motivo = 'bloqueado pelo dono';
+        salvar();
+        try { await sock.sendMessage(jid, { text: '🚫 Atendimento automático desligado de vez nesta conversa.' }, { messageId: (() => { const id = gerarId(); lembrarId(id); return id; })() }); } catch (e) { /* ok */ }
+        return;
+      }
+      if (cmd === '/ia' && chat.bloqueadoSempre) return;
+      if (cmd === '/ia') {
         chat.pausado = false; chat.motivo = '';
         salvar();
         try { await sock.sendMessage(jid, { text: '🤖 Atendente automático ligado de novo nesta conversa.' }, { messageId: (() => { const id = gerarId(); lembrarId(id); return id; })() }); } catch (e) { /* ok */ }
@@ -551,6 +575,7 @@ function criarVendas(opcoes = {}) {
       return; // só quem o dono chamou
     }
     const chat = chatDe(jid);
+    if (chat.bloqueadoSempre) return; // menor de idade ou bloqueado pelo dono: nunca mais responde
     if (m.pushName) chat.nome = m.pushName;
     if (prospec) {
       chat.respondeu = true; chat.pixEm = 0;
@@ -585,7 +610,7 @@ function criarVendas(opcoes = {}) {
 
   async function responder(sock, jid, itens) {
     const chat = chatDe(jid);
-    if (chat.pausado) return;
+    if (chat.pausado || chat.bloqueadoSempre) return;
     virouODia();
 
     // depois do Pix, imagem ou PDF do cliente é o comprovante: confirma, para e avisa o dono (sem depender da IA)
@@ -624,8 +649,15 @@ function criarVendas(opcoes = {}) {
         if (baixar && c.seg <= MAX_AUDIO_SEG) {
           try { t = await transcrever(await baixar(m, sock)); } catch (e) { log.error('[vendas] falha ao baixar áudio:', e.message); }
         }
-        linha = t ? `[áudio do cliente] ${t}` : '[áudio do cliente que não foi possível ouvir]';
+        linha = sophia
+          ? (t ? `[áudio] ${t}` : '[áudio que não deu pra ouvir]')
+          : (t ? `[áudio do cliente] ${t}` : '[áudio do cliente que não foi possível ouvir]');
         if (t) chat.parar = PARAR.test(t);
+      } else if (sophia && (c.tipo === 'imagem' || c.tipo === 'video')) {
+        // a Sophia não abre fotos nem vídeos (nada é baixado nem mandado pra IA)
+        linha = c.tipo === 'imagem' ? '[a pessoa mandou uma foto]' : '[a pessoa mandou um vídeo]';
+      } else if (sophia) {
+        linha = '[a pessoa mandou um arquivo ou figurinha]';
       } else if (c.tipo === 'imagem') {
         linha = `[imagem enviada pelo cliente]${c.texto ? ' ' + c.texto : ''}`;
         try {
@@ -659,7 +691,8 @@ function criarVendas(opcoes = {}) {
 
     let resposta;
     try {
-      resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null, prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
+      resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null,
+        sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, e.message);
       await avisarDono(`⚠️ O atendente não conseguiu responder um cliente (${contato(jid, chat.nome)}). Pode ser limite de uso ou crédito da API acabando. Responda você por enquanto.`, 'falha-ia');
@@ -667,6 +700,21 @@ function criarVendas(opcoes = {}) {
     }
 
     let { texto, acoes } = tirarMarcacoes(resposta);
+    let menor = false;
+    if (sophia) {
+      for (const a of acoes) {
+        if (a.tipo === 'IDADE') { const n = parseInt(a.motivo, 10); if (n > 0 && n < 120) chat.idade = n; }
+      }
+      menor = acoes.some((a) => a.tipo === 'MENOR') || (chat.idade !== undefined && chat.idade < 18);
+      if (menor) texto = DESPEDIDA_MENOR; // despedida fixa, sem depender da IA
+      // o link só sai pra quem já disse que tem 18 ou mais
+      if (texto.includes(linkSophia) && !(chat.idade >= 18)) {
+        texto = texto.split(/\n\s*\n/).filter((p) => !p.includes(linkSophia)).join('\n\n').trim();
+      }
+      if (texto.includes(linkSophia)) chat.linkEnviado = true;
+      acoes = acoes.filter((a) => a.tipo !== 'IDADE' && a.tipo !== 'MENOR');
+      if (menor) acoes = [];
+    }
     // robô da empresa: fala uma vez só (pedindo pra chamar o responsável) e depois fica quieto até aparecer uma pessoa
     const ehRobo = acoes.some((a) => a.tipo === 'ROBO');
     if (ehRobo) {
@@ -674,7 +722,7 @@ function criarVendas(opcoes = {}) {
       else { chat.robo = true; await avisarDono(`🤖 Parece que essa empresa responde com robô\n${contato(jid, chat.nome)}\n\nPedi uma vez pra passar pro responsável e agora fico quieto. Se aparecer uma pessoa, eu volto a falar; ou assuma você.`, 'robo-' + jid); }
     } else if (chat.robo) chat.robo = false;
     acoes = acoes.filter((a) => a.tipo !== 'ROBO');
-    chat.historico.push({ role: 'assistant', content: resposta });
+    chat.historico.push({ role: 'assistant', content: sophia ? (texto || '(sem resposta)') : resposta });
     if (chat.historico.length > MAX_HISTORICO) {
       chat.historico = chat.historico.slice(-MAX_HISTORICO);
       while (chat.historico.length && chat.historico[0].role !== 'user') chat.historico.shift();
@@ -705,8 +753,20 @@ function criarVendas(opcoes = {}) {
 
     if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); chat.pixEnviado = true; salvar(); }
 
+    if (menor) {
+      chat.bloqueadoSempre = true; chat.pausado = true; chat.motivo = 'menor de idade';
+      salvar();
+      log.log(`[sophia] menor de idade, conversa encerrada de vez: ${jid.split('@')[0]}`);
+      return;
+    }
+
     for (const a of acoes) {
-      if (a.tipo === 'ENCERRAR') { chat.fase = 'encerrado'; salvar(); continue; }
+      if (a.tipo === 'ENCERRAR') {
+        chat.fase = 'encerrado';
+        if (sophia) { chat.pausado = true; chat.motivo = 'pediu pra parar'; }
+        salvar();
+        continue;
+      }
       if (a.tipo === 'TESTE') {
         chat.fase = 'aguardando_teste'; salvar();
         await avisarDono(`🎬 Pediram o TESTE\n${contato(jid, chat.nome)}\n\n${a.motivo || '(sem resumo)'}\n\nEnvie a foto ou o vídeo com marca d'água em visualização única na própria conversa, com a sua frase. Depois eu respondo quando a pessoa falar.`);
@@ -800,7 +860,7 @@ function criarVendas(opcoes = {}) {
     return t;
   }
 
-  return { ativo, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, iniciarLembretes, _estado: () => estado };
+  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };

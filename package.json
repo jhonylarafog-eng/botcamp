@@ -1,12 +1,12 @@
 {
   "name": "bot-campeonato-whatsapp",
   "version": "1.0.0",
-  "description": "Bot de WhatsApp que organiza campeonatos X1/X2/X3 (times, confrontos, salas e rankings)",
-  "main": "src/whatsapp.js",
+  "description": "Sophia no WhatsApp: atendimento no privado (o bot de campeonato antigo continua em src/whatsapp.js)",
+  "main": "src/sophia.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node src/whatsapp.js",
-    "test": "node test/cenario.js && node test/contagem.js && node test/aleatorio.js && node test/camp_novo.js && node test/boasvindas.js && node test/puskas.js && node test/castigo.js && node test/vendas.js && node test/jogos.js && node test/tecnico.js && node test/funcoes.js && node test/mute.js && node test/prefixo.js && node test/grupos.js && node test/punicoes.js && node test/entrada.js && node test/prospeccao.js && node test/membros.js"
+    "start": "node src/sophia.js",
+    "test": "node test/cenario.js && node test/contagem.js && node test/aleatorio.js && node test/camp_novo.js && node test/boasvindas.js && node test/puskas.js && node test/castigo.js && node test/vendas.js && node test/jogos.js && node test/tecnico.js && node test/funcoes.js && node test/mute.js && node test/prefixo.js && node test/grupos.js && node test/punicoes.js && node test/entrada.js && node test/prospeccao.js && node test/membros.js && node test/sophia.js"
   },
   "engines": {
     "node": ">=20"

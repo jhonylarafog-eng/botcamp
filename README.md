@@ -1,3 +1,15 @@
+# 💗 Sophia no WhatsApp
+
+Este número agora roda só a **Sophia** (`src/sophia.js`): ela conversa no privado, pergunta a idade logo no começo, encerra de vez com menores de 18, não faz conteúdo sexual, diz que é modelo virtual se perguntarem de verdade e manda o link do pack (uma vez, só pra maiores) pelo site da OmegaPay. Grupos são ignorados. As regras dela ficam em `src/vendas/sophia.js`.
+
+Variáveis na Railway: `BOT_NUMBER` (número com 55 e DDD), `ADMIN_KEY` (senha da página de pareamento), `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, e um volume em `/data`. Opcionais: `SOPHIA_LINK`, `SOPHIA_PRECO`, `VENDAS_IGNORAR`, `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (avisos).
+
+No celular do número: `/bloquear` numa conversa = ela nunca mais responde ali; qualquer mensagem sua pausa a Sophia naquela conversa; `/ia` liga de novo.
+
+O bot de campeonato antigo foi descontinuado, mas o código continua em `src/whatsapp.js`.
+
+---
+
 # ⚽ Bot de Campeonato para WhatsApp
 
 Bot que organiza campeonatos **X1, X2 e X3** em grupos de WhatsApp. O jogo roda fora do WhatsApp; o bot só forma os times, sorteia os confrontos, controla a sala e guarda os rankings.

@@ -1,0 +1,184 @@
+// Testes da Sophia (atendente no privado) (sem internet: Claude, Groq e Telegram são simulados).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { criarVendas, classificar, tirarMarcacoes, dividir } = require('../src/vendas/vendas');
+const { montarPromptSophia } = require('../src/vendas/sophia');
+
+let ok = 0;
+async function teste(nome, fn) {
+  try { await fn(); ok++; console.log('  ✓', nome); } catch (e) { console.error('  ✗', nome, '\n', e); process.exitCode = 1; }
+}
+const esperar = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- ambiente simulado ----------
+function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, bloqueado = null } = {}) {
+  const relogio = { t: inicio ? new Date(inicio).getTime() : null };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendas-'));
+  const chamadas = { claude: [], groq: [], gemini: [], telegram: [] };
+  const fila = respostas.slice();
+  const fetch = async (url, opts) => {
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const corpo = JSON.parse(opts.body);
+      chamadas.gemini.push({ url, chave: opts.headers['x-goog-api-key'], corpo });
+      const ehAudio = (corpo.contents?.[0]?.parts || []).some((p) => p.inlineData?.mimeType?.startsWith('audio/'));
+      const texto = ehAudio ? 'quero um vídeo do meu filho brincando' : (fila.length ? fila.shift() : 'ok');
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: texto }] } }] }) };
+    }
+    if (url.includes('anthropic.com')) {
+      chamadas.claude.push(JSON.parse(opts.body));
+      if (falhaClaude) return { ok: false, status: 529, text: async () => 'overloaded', json: async () => ({}) };
+      const texto = fila.length ? fila.shift() : 'ok';
+      return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: texto }] }) };
+    }
+    if (url.includes('groq.com')) {
+      chamadas.groq.push(opts);
+      return { ok: true, status: 200, json: async () => ({ text: 'quero um vídeo do meu filho brincando' }) };
+    }
+    if (url.includes('api.telegram.org')) {
+      chamadas.telegram.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    throw new Error('URL inesperada ' + url);
+  };
+  const enviadas = [];
+  const sock = {
+    sendMessage: async (jid, conteudo, op) => { enviadas.push({ jid, texto: conteudo.text, id: op?.messageId }); return { key: { id: op?.messageId } }; },
+    sendPresenceUpdate: async () => {},
+    readMessages: async () => {},
+  };
+  const silencio = { error() {}, log() {} };
+  let n = 0;
+  const v = criarVendas({
+    dataDir: dir, fetch, dormir: async () => {}, log: silencio,
+    agora: () => new Date(relogio.t !== null ? relogio.t : Date.now()),
+    obterSock: () => sock,
+    bloqueado,
+    gerarId: () => 'ID' + (++n),
+    baixar: async () => Buffer.from('arquivo-falso'),
+    env: { VENDAS_ATIVO: 'sim', ANTHROPIC_API_KEY: 'k', GROQ_API_KEY: 'g', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', VENDAS_ESPERA_MS: '0', VENDAS_PERSONA: 'sophia', ...env },
+  });
+  const horas = (h) => { relogio.t += h * 3_600_000; };
+  return { v, sock, chamadas, enviadas, dir, horas };
+}
+const JID = '5511999990000@s.whatsapp.net';
+const msgTexto = (texto, extra = {}) => ({ key: { remoteJid: JID, id: 'M' + Math.random(), fromMe: false }, message: { conversation: texto }, pushName: 'Cliente', ...extra });
+const msgAudio = () => ({ key: { remoteJid: JID, id: 'A' + Math.random(), fromMe: false }, message: { audioMessage: { seconds: 12 } }, pushName: 'Cliente' });
+const msgImagem = () => ({ key: { remoteJid: JID, id: 'I' + Math.random(), fromMe: false }, message: { imageMessage: { mimetype: 'image/jpeg', caption: '' } }, pushName: 'Cliente' });
+const msgDono = (texto) => ({ key: { remoteJid: JID, id: 'D' + Math.random(), fromMe: true }, message: { conversation: texto } });
+
+
+const LINK = 'https://site-sophia-production.up.railway.app';
+const ultimoSistema = (chamadas) => chamadas.claude[chamadas.claude.length - 1].system;
+const textos = (enviadas) => enviadas.map((e) => e.texto);
+
+(async () => {
+  console.log('Prompt da Sophia');
+  await teste('prompt: minúscula, pergunta idade, modelo virtual, link, sem conteúdo sexual', () => {
+    const p = montarPromptSophia({ link: LINK, agora: 'hoje' });
+    assert.ok(p.includes('tem quantos anos'));
+    assert.ok(p.includes('[[MENOR]]'));
+    assert.ok(p.includes('sou modelo virtual 🙈 mas a conversa aqui é de vdd'));
+    assert.ok(p.includes(LINK));
+    assert.ok(p.includes('R$ 15,99'));
+    assert.ok(p.includes('AINDA NÃO SABE a idade'));
+    assert.ok(montarPromptSophia({ agora: 'x', idade: 30, linkEnviado: true }).includes('JÁ mandou o link'));
+    assert.ok(!/por enquanto é só conversa/.test(p));
+  });
+
+  console.log('Atendimento');
+  await teste('responde em mensagens curtas e sem as marcações', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ respostas: ['oiii tudo bem? 😊\n\ne vc tem quantos anos? 😊'] });
+    assert.strictEqual(v.sophia, true);
+    await v.receber(sock, msgTexto('oi sophia'));
+    await esperar();
+    assert.ok(ultimoSistema(chamadas).includes('Você é a Sophia'));
+    assert.deepStrictEqual(textos(enviadas), ['oiii tudo bem? 😊', 'e vc tem quantos anos? 😊']);
+  });
+  await teste('link não sai antes de saber a idade', async () => {
+    const { v, sock, enviadas } = montar({ respostas: [`ó bebê, separei umas coisinhas pra vc ver 🙈\n\n${LINK}`] });
+    await v.receber(sock, msgTexto('tem pack?'));
+    await esperar();
+    assert.ok(!textos(enviadas).some((t) => t.includes(LINK)));
+    assert.ok(!v._estado().chats[JID].linkEnviado);
+  });
+  await teste('maior de idade: guarda a idade, libera o link e avisa a IA que já mandou', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ respostas: ['aaa que legal 😊\n[[IDADE|25]]', `ó bebê, separei umas coisinhas pra vc ver 🙈\n\n${LINK}`, 'kkk'] });
+    await v.receber(sock, msgTexto('tenho 25'));
+    await esperar();
+    assert.strictEqual(v._estado().chats[JID].idade, 25);
+    assert.ok(ultimoSistema(chamadas).includes('AINDA NÃO SABE'));
+    await v.receber(sock, msgTexto('o que vc faz?'));
+    await esperar();
+    assert.ok(ultimoSistema(chamadas).includes('tem 25 anos'));
+    assert.ok(textos(enviadas).includes(LINK));
+    assert.ok(v._estado().chats[JID].linkEnviado);
+    await v.receber(sock, msgTexto('legal'));
+    await esperar();
+    assert.ok(ultimoSistema(chamadas).includes('JÁ mandou o link'));
+  });
+  await teste('menor de idade: despedida fixa e nunca mais responde (nem com /ia)', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ respostas: ['aaa legal bebê 😊 tenho um pack\n[[IDADE|15]]', 'oi'] });
+    await v.receber(sock, msgTexto('tenho 15'));
+    await esperar();
+    assert.deepStrictEqual(textos(enviadas), ['aaa vc é novinho demais pra conversar comigo 😅 se cuida, tá? tchau']);
+    assert.strictEqual(v._estado().chats[JID].bloqueadoSempre, true);
+    await v.receber(sock, msgDono('/ia'));
+    await v.receber(sock, msgTexto('oi de novo'));
+    await esperar();
+    assert.strictEqual(chamadas.claude.length, 1);
+    assert.strictEqual(enviadas.length, 1);
+  });
+  await teste('marcação MENOR também encerra de vez', async () => {
+    const { v, sock, chamadas } = montar({ respostas: ['tchau\n[[MENOR]]'] });
+    await v.receber(sock, msgTexto('to no 8 ano'));
+    await esperar();
+    assert.strictEqual(v._estado().chats[JID].bloqueadoSempre, true);
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.strictEqual(chamadas.claude.length, 1);
+  });
+  await teste('foto e vídeo não são baixados nem mandados pra IA', async () => {
+    const { v, sock, chamadas } = montar({ respostas: ['aaa não consigo ver foto por aqui 🙈'] });
+    await v.receber(sock, msgImagem());
+    await esperar();
+    const conteudo = chamadas.claude[0].messages[0].content;
+    assert.strictEqual(typeof conteudo, 'string');
+    assert.ok(conteudo.includes('[a pessoa mandou uma foto]'));
+  });
+  await teste('dono manda /bloquear: a conversa para de vez', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ respostas: ['oi'] });
+    await v.receber(sock, msgDono('/bloquear'));
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.strictEqual(chamadas.claude.length, 0);
+    assert.ok(enviadas[0].texto.includes('desligado de vez'));
+  });
+  await teste('pediu pra parar: despedida e para de responder', async () => {
+    const { v, sock, chamadas } = montar({ respostas: ['tudo bem, se cuida 😊\n[[ENCERRAR]]'] });
+    await v.receber(sock, msgTexto('para de me mandar msg'));
+    await esperar();
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.strictEqual(chamadas.claude.length, 1);
+  });
+  await teste('nunca manda lembrete sozinha', async () => {
+    const { v, sock, horas } = montar({ respostas: ['oi'], inicio: '2026-12-22T15:00:00Z' });
+    await v.receber(sock, msgTexto('oi', { messageTimestamp: Math.floor(new Date('2026-12-22T15:00:00Z').getTime() / 1000) }));
+    await esperar();
+    horas(30);
+    assert.strictEqual(await v.verificarLembretes(), 0);
+    assert.strictEqual(v.iniciarLembretes(), null);
+  });
+  await teste('Gemini também funciona como provedor', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ env: { ANTHROPIC_API_KEY: '', GEMINI_API_KEY: 'gk' }, respostas: ['oii 😊'] });
+    assert.strictEqual(v.provedor, 'gemini');
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.ok(chamadas.gemini[0].corpo.systemInstruction.parts[0].text.includes('Você é a Sophia'));
+    assert.deepStrictEqual(textos(enviadas), ['oii 😊']);
+  });
+
+  console.log(`\n${ok} testes da sophia ok`);
+})();
