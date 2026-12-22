@@ -68,6 +68,23 @@ const OFERTAS_SOPHIA = [
   'ei, separei umas coisinhas pra vc ver 🙈 acho que vc vai curtir',
   'tenho uma surpresinha pra vc bebê, dá uma olhada 💗',
 ];
+// lembrete diário com o link (pedido do dono): manhã, tarde e noite, em horários quebrados
+const RELEMBRETES_SOPHIA = [
+  'oii sumido(a) 🙈 já viu o que eu separei pra vc?',
+  'bom dia bebê ☀️ passando pra lembrar da sua surpresinha',
+  'ei, vc chegou a ver aquilo que eu te mandei? 🙈',
+  'pensei em vc agora kkk olha o que eu separei 💗',
+  'aii vc nem viu minha surpresinha ainda né 🥺',
+  'tô aqui de bobeira e lembrei de vc 🙈 dá uma olhadinha',
+  'oi bebê, separei umas coisinhas novas pra vc 💗',
+  'e aí, curtiu o que eu te mostrei? se não viu ainda, tá aqui 🙈',
+];
+// quantos por período e janela de horário (minutos desde meia-noite em Brasília)
+const PERIODOS_RELEMBRETE = [
+  { de: 8 * 60, ate: 11 * 60 + 30, min: 2, max: 3 },
+  { de: 13 * 60, ate: 17 * 60 + 30, min: 3, max: 4 },
+  { de: 19 * 60, ate: 23 * 60, min: 4, max: 5 },
+];
 const primeiroNome = (nome) => {
   const p = String(nome || '').trim().split(/\s+/)[0];
   return /^[\p{L}]{2,15}$/u.test(p) ? p : '';
@@ -153,6 +170,11 @@ function criarVendas(opcoes = {}) {
   const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
   const ofertaApos = Number(env.SOPHIA_OFERTA_APOS || 3); // respostas depois de saber que é maior, sem link, até ela mandar sozinha
   const ofertaSumiuMs = Number(env.SOPHIA_OFERTA_SUMIU_MIN || 40) * 60_000; // pessoa parou de responder sem ter recebido o link
+  const relembreteOn = sophia && String(env.SOPHIA_RELEMBRETE || 'sim').toLowerCase() !== 'nao';
+  const relembreteMinMs = Number(env.SOPHIA_RELEMBRETE_HORAS || 20) * 3_600_000; // a mesma pessoa no máximo 1 vez por dia
+  const relembreteSemResp = Number(env.SOPHIA_RELEMBRETE_MAX_SEM_RESPOSTA || 3); // ignorou tantos seguidos: para de mandar
+  const relembreteQuietoMs = Number(env.SOPHIA_RELEMBRETE_QUIETO_HORAS || 3) * 3_600_000; // não interrompe conversa recente
+  const aleatorio = opcoes.aleatorio || Math.random;
   const modelo = env.VENDAS_MODELO || 'claude-haiku-5-5';
   const modeloGemini = env.VENDAS_MODELO_GEMINI || 'gemini-flash-latest';
   const provedor = String(env.VENDAS_PROVEDOR || (env.ANTHROPIC_API_KEY ? 'claude' : env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
@@ -613,6 +635,7 @@ function criarVendas(opcoes = {}) {
       }
     }
     chat.lembretes = 0; chat.ultimoLembrete = 0; // o cliente voltou a falar: zera a contagem
+    chat.relembretesSemResposta = 0; chat.ultimaMsgCliente = agora().getTime();
     chat.tentativasIA = 0;
     if (c.tipo === 'texto') chat.parar = PARAR.test(c.texto);
     if (chat.pausado) return;
@@ -939,10 +962,88 @@ function criarVendas(opcoes = {}) {
     return enviados;
   }
 
+  // ---------- Sophia: lembrete diário com o link ----------
+  // Todo dia sorteia horários quebrados: 2–3 de manhã, 3–4 à tarde, 4–5 à noite. Em cada horário vai pra UMA pessoa,
+  // sempre quem está há mais tempo sem receber. Cada pessoa no máximo 1 vez por dia; quem ignorou 3 seguidos, pediu
+  // pra parar, é menor, foi bloqueado pelo dono ou está conversando agora fica de fora.
+  function planoDoDia() {
+    const d = hoje();
+    if (estado.relembrete?.dia === d) return estado.relembrete;
+    const zero = Date.parse(`${d}T00:00:00-03:00`);
+    const horarios = [];
+    for (const p of PERIODOS_RELEMBRETE) {
+      const n = p.min + Math.floor(aleatorio() * (p.max - p.min + 1));
+      const fatia = (p.ate - p.de) / n;
+      for (let i = 0; i < n; i++) {
+        const minuto = p.de + fatia * i + Math.floor(aleatorio() * Math.max(1, fatia - 6));
+        horarios.push(zero + Math.floor(minuto) * 60_000);
+      }
+    }
+    horarios.sort((a, b) => a - b);
+    estado.relembrete = { dia: d, horarios, feitos: horarios.filter((h) => h <= agora().getTime() - 30 * 60_000).length };
+    salvar();
+    return estado.relembrete;
+  }
+
+  function elegivelRelembrete(jid, chat) {
+    const t = agora().getTime();
+    if (!ehPrivado(jid) || !(chat.idade >= 18) || chat.bloqueadoSempre || chat.pausado || chat.parar) return false;
+    if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
+    if (pendentes.has(jid) || timers.has(jid)) return false;
+    if ((chat.relembretesSemResposta || 0) >= relembreteSemResp) return false;
+    if (t - (chat.ultimoRelembrete || 0) < relembreteMinMs) return false;
+    if (t - Math.max(chat.ultimaMsgCliente || 0, chat.ultimaRespostaBot || 0) < relembreteQuietoMs) return false;
+    return true;
+  }
+
+  async function verificarRelembrete() {
+    const sock = opcoes.obterSock && opcoes.obterSock();
+    if (!ativo || !relembreteOn || !sock) return 0;
+    const plano = planoDoDia();
+    const t = agora().getTime();
+    if (plano.feitos >= plano.horarios.length || plano.horarios[plano.feitos] > t) return 0;
+    plano.feitos += 1; // um horário = uma pessoa; horários atrasados não se acumulam
+    while (plano.feitos < plano.horarios.length && plano.horarios[plano.feitos] <= t - 30 * 60_000) plano.feitos += 1;
+    salvar();
+    const candidatos = Object.entries(estado.chats).filter(([jid, chat]) => elegivelRelembrete(jid, chat))
+      .sort((a, b) => (a[1].ultimoRelembrete || 0) - (b[1].ultimoRelembrete || 0));
+    for (const [jid, chat] of candidatos) {
+      if (await bloqueado(jid)) continue;
+      let saiu = false;
+      await naFila(jid, async () => {
+        if (!elegivelRelembrete(jid, chat)) return;
+        const opcoesTexto = RELEMBRETES_SOPHIA.filter((x) => x !== chat.ultimoTextoRelembrete);
+        const frase = opcoesTexto[Math.floor(aleatorio() * opcoesTexto.length)];
+        const texto = `${frase}\n\n${linkSophia}`;
+        chat.ultimoRelembrete = agora().getTime();
+        chat.ultimoTextoRelembrete = frase;
+        chat.relembretesSemResposta = (chat.relembretesSemResposta || 0) + 1;
+        chat.linkEnviado = true;
+        anotar(chat, 'assistant', `[lembrete automático] ${texto}`);
+        salvar();
+        try {
+          await enviar(sock, jid, texto);
+          chat.ultimaRespostaBot = agora().getTime();
+          saiu = true;
+          log.log(`[sophia] lembrete do link enviado: ${jid.split('@')[0]}`);
+        } catch (e) {
+          log.error('[sophia] falha no lembrete:', e.message);
+        }
+        salvar();
+      });
+      if (saiu) return 1;
+    }
+    return 0;
+  }
+
   function iniciarLembretes() {
     if (ativo && sophia) {
       const o = setInterval(() => verificarOfertaSophia().catch((e) => log.error('[sophia] oferta:', e.message)), 10 * 60_000);
       if (o.unref) o.unref();
+      if (relembreteOn) {
+        const r = setInterval(() => verificarRelembrete().catch((e) => log.error('[sophia] lembrete:', e.message)), 60_000);
+        if (r.unref) r.unref();
+      }
       return o;
     }
     if (ativo && prospec) {
@@ -955,7 +1056,7 @@ function criarVendas(opcoes = {}) {
     return t;
   }
 
-  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, iniciarLembretes, _estado: () => estado };
+  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, verificarRelembrete, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };

@@ -240,5 +240,58 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.deepStrictEqual(textos(enviadas), ['oii 😊']);
   });
 
+  console.log('Lembrete diário do link');
+  const povoar = (v, n, extra = {}) => {
+    const e = v._estado();
+    for (let i = 0; i < n; i++) e.chats[`55459900000${String(i).padStart(2, '0')}@s.whatsapp.net`] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1, ...extra };
+  };
+  // anda o dia inteiro de minuto em minuto, chamando o verificador como o setInterval faria
+  async function rodarDia(v, horas) {
+    const horarios = [];
+    for (let m = 0; m < 24 * 60; m++) { if (await v.verificarRelembrete()) horarios.push(m); horas(1 / 60); }
+    return horarios;
+  }
+
+  await teste('lembrete: 9 a 12 por dia, manhã/tarde/noite, cada pessoa 1 vez, com o link', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' }); // meia-noite em Brasília
+    povoar(v, 20);
+    const minutos = await rodarDia(v, horas);
+    assert.ok(minutos.length >= 9 && minutos.length <= 12, 'enviou ' + minutos.length);
+    const manha = minutos.filter((m) => m >= 480 && m <= 690).length, tarde = minutos.filter((m) => m >= 780 && m <= 1050).length, noite = minutos.filter((m) => m >= 1140 && m <= 1380).length;
+    assert.ok(manha >= 2 && manha <= 3 && tarde >= 3 && tarde <= 4 && noite >= 4 && noite <= 5, `${manha}/${tarde}/${noite}`);
+    assert.ok(minutos.some((m) => m % 5 !== 0), 'horários quebrados');
+    const comLink = enviadas.filter((e) => e.texto.includes(LINK));
+    assert.strictEqual(comLink.length, minutos.length);
+    assert.strictEqual(new Set(comLink.map((e) => e.jid)).size, comLink.length);
+  });
+
+  await teste('lembrete: a mesma pessoa no máximo 1 vez por dia; menor, bloqueado, quem pediu pra parar e quem ignorou 3 ficam de fora', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    povoar(v, 1);
+    const e = v._estado();
+    e.chats['5545880000001@s.whatsapp.net'] = { historico: [], idade: 16, bloqueadoSempre: true, ultimaRespostaBot: 1 };
+    e.chats['5545880000002@s.whatsapp.net'] = { historico: [], idade: 30, parar: true, ultimaRespostaBot: 1 };
+    e.chats['5545880000003@s.whatsapp.net'] = { historico: [], ultimaRespostaBot: 1 }; // idade desconhecida
+    for (let d = 0; d < 5; d++) await rodarDia(v, horas);
+    assert.deepStrictEqual([...new Set(enviadas.map((x) => x.jid))], ['5545990000000@s.whatsapp.net']);
+    assert.strictEqual(enviadas.filter((x) => x.texto.includes(LINK)).length, 3); // ignorou 3 seguidos: para
+  });
+
+  await teste('lembrete: quem responde volta a receber; quem está conversando agora não é interrompido', async () => {
+    const { v, sock, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z', respostas: ['haha oi'] });
+    const J = '5511999990000@s.whatsapp.net';
+    v._estado().chats[J] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1, relembretesSemResposta: 3 };
+    horas(19); // 19h
+    assert.strictEqual(await v.verificarRelembrete(), 0);
+    await v.receber(sock, msgTexto('oi sumida'));
+    await esperar();
+    assert.strictEqual(v._estado().chats[J].relembretesSemResposta, 0);
+    const antes = enviadas.length;
+    horas(1); for (let m = 0; m < 60; m++) { await v.verificarRelembrete(); horas(1 / 60); } // conversa de 1h atrás
+    assert.strictEqual(enviadas.length, antes);
+    await rodarDia(v, horas);
+    assert.ok(enviadas.slice(antes).some((x) => x.texto.includes(LINK)));
+  });
+
   console.log(`\n${ok} testes da sophia ok`);
 })();
