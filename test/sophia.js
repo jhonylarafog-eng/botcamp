@@ -231,5 +231,14 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.ok(urls[2].includes('gemini-flash-lite-latest'));
   });
 
+  await teste('Claude falhou: o Gemini responde no lugar', async () => {
+    const { v, sock, chamadas, enviadas } = montar({ falhaClaude: true, env: { GEMINI_API_KEY: 'gk' }, respostas: ['oii 😊'] });
+    assert.strictEqual(v.provedor, 'claude');
+    await v.receber(sock, msgTexto('oi'));
+    await esperar();
+    assert.ok(chamadas.claude.length >= 1);
+    assert.deepStrictEqual(textos(enviadas), ['oii 😊']);
+  });
+
   console.log(`\n${ok} testes da sophia ok`);
 })();

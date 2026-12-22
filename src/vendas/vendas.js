@@ -372,7 +372,13 @@ function criarVendas(opcoes = {}) {
 
   const perguntarIA = (mensagens, fase, perfil, extra) => {
     const sistema = sistemaAtual(fase, perfil, extra); // montado já, pra não misturar a fase de conversas simultâneas
-    return provedor === 'gemini' ? perguntarGemini(mensagens, sistema) : perguntarClaude(mensagens, sistema);
+    if (provedor === 'gemini') return perguntarGemini(mensagens, sistema);
+    // Claude primeiro; se ele falhar e houver chave do Gemini, o Gemini responde no lugar
+    return perguntarClaude(mensagens, sistema).catch((e) => {
+      if (!env.GEMINI_API_KEY) throw e;
+      log.error('[vendas] Claude falhou, usando o Gemini de reserva:', String(e.message).slice(0, 120));
+      return perguntarGemini(mensagens, sistema);
+    });
   };
 
   async function perguntarClaude(mensagens, sistema) {
