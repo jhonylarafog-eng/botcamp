@@ -96,9 +96,10 @@ assert.deepStrictEqual(store.data.manterAdm, ['5564900000009', '5524900000008'])
 assert.match(txt(diz(DONO, '/manteradms')), /5524900000008/);
 assert.match(txt(diz(DONO, '/tirarmanteradm @5524900000008', { mentions: ['5524900000008@s.whatsapp.net'] })), /volta a perder/);
 assert.deepStrictEqual(store.data.manterAdm, ['5564900000009']);
-// o /fechar grupo eu continua funcionando com tudo desligado
+// o /fechar grupo eu foi removido: não faz nada
 diz(DONO, '/desativar tudo');
-assert.ok(diz(ADMIN, '/fechar grupo eu').some((r) => r.trancar));
+assert.strictEqual(diz(ADMIN, '/fechar grupo eu').length, 0);
+assert.ok(diz(ADMIN, '/fechar').some((r) => r.grupoManual === 'fechar'), 'o /fechar normal continua');
 // /bloquearfechar (só o dono)
 assert.match(txt(diz(ADMIN, '/bloquearfechar @5567900000007', { mentions: ['5567900000007@s.whatsapp.net'] })), /Só o dono/);
 assert.match(txt(diz(DONO, '/bloquearfechar @5567900000007', { mentions: ['5567900000007@s.whatsapp.net'] })), /não pode mais usar/);

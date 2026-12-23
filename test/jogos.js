@@ -483,17 +483,12 @@ for (const q of PERGUNTAS) assert.ok(q.p && q.r.length >= 1, q.p);
   assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true })), /Só o dono/, 'LID sozinho não basta');
   assert.match(txt(diz(LID, '/desativar quiz', { isAdmin: true, formasAutor: [LID, DONO] })), /Desativado pelo dono: Quiz/, 'LID com o número do dono nas formas vale');
   diz(DONO, '/ativar quiz');
-  // /fechar @fulano: qualquer admin tranca (tira admin de todos menos do marcado); /abrir o dono faz mesmo sem ser admin
-  assert.ok(diz(ADMIN, '/fechar @x', { mentions: [ADMIN] }).some((r) => r.trancar && r.trancar.manter[0] === ADMIN), 'qualquer admin tranca (pode se marcar)');
-  for (const c of ['/fechar grupo eu', '/fechar eu', '/fechargrupo eu', '/fechar grupo EU']) {
-    assert.ok(diz(ADMIN, c).some((r) => r.trancar && r.trancar.manter[0] === ADMIN), `${c}: só quem mandou fica`);
-  }
+  // /fechar grupo eu e /fechar @fulano foram removidos: não fazem nada (o /fechar normal continua)
+  for (const c of ['/fechar grupo eu', '/fechar eu', '/fechargrupo eu', '/fechar grupo EU']) assert.strictEqual(diz(ADMIN, c).length, 0, `${c}: removido`);
+  assert.strictEqual(diz(ADMIN, '/fechar @x', { mentions: [ADMIN] }).length, 0, '/fechar @fulano: removido');
   assert.ok(diz(ADMIN, '/fechar grupo').some((r) => r.grupoManual === 'fechar' && !r.trancar), '/fechar grupo sozinho só fecha');
   assert.match(txt(diz(id(9), '/fechar grupo eu', { isAdmin: false })), /Só admin/);
-  assert.match(txt(diz(id(9), '/fechar @x', { mentions: [id(9)], isAdmin: false })), /Só admin/, 'quem não é admin não tranca');
   assert.ok(diz(ADMIN, '/fechar').some((r) => r.grupoManual === 'fechar' && !r.trancar), 'fechar sem marcar continua igual');
-  const tr = diz(DONO, '/fechar @x', { mentions: [id(5)] });
-  assert.ok(tr.some((r) => r.trancar && r.trancar.manter[0] === id(5)), 'dono tranca marcando quem fica');
   assert.ok(diz(DONO, '/abrir', { isAdmin: false }).some((r) => r.grupoManual === 'abrir'), 'dono abre mesmo rebaixado');
   assert.match(txt(diz(id(9), '/abrir', { isAdmin: false })), /Só admin/);
   // sem donos configurados, ninguém usa

@@ -33,11 +33,9 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 (admin) /cancelar — cancela o campeonato
 
 *Moderação*
-/fechar grupo eu — (admin) fecha o grupo só pra você e pro criador: tira o admin de TODOS os outros (ou /fechar @fulano pra deixar outro no seu lugar); o /abrir devolve o admin pra todo mundo
 /mutar @fulano — (admin) tudo que a pessoa mandar no grupo é apagado automaticamente, mesmo sendo admin (dá pra marcar várias, ou responder a mensagem dela)
 /desmutar @fulano — (admin não mutado) libera · /mutados — lista quem está mutado
 /fechar — (admin) fecha o grupo (só admin fala) · /abrir — (admin) abre de novo
-(dono) /manteradm @fulano — quem nunca perde o admin no /fechar grupo eu (ex.: os donos do outro bot) · /tirarmanteradm @fulano · /manteradms — lista
 (dono) /bloquearfechar @fulano — admin que não pode usar o /fechar nem o /abrir · /desbloquearfechar @fulano · /bloqueadosfechar — lista
 Quando o grupo abre e o admin volta, o bot manda /addadmin @fulano de cada um, pra eles voltarem a ser ADM do outro bot
 /marcar texto — (admin) o bot apaga a sua mensagem e reenvia o texto marcando todo mundo
@@ -312,15 +310,8 @@ class Bot {
       case 'fechar': case 'fechargrupo': case 'abrir': { // admin: fecha o grupo (só admin fala) ou abre de novo; o bot precisa ser admin
         const dono = this.jogos.ehDono([msg.senderId, ...(msg.formasAutor || [])]);
         if (!msg.isAdmin && !(cmd === 'abrir' && dono)) return say('Só admin usa isso.'); // o dono sempre consegue abrir (mesmo rebaixado pelo /fechar @fulano)
-        if (cmd !== 'abrir' && /^(grupo)?eu$/.test(norma(args))) {
-          // /fechar grupo eu: fecha o grupo só pra quem mandou (e o criador); tira o admin de todos os outros. /abrir devolve.
-          return ctx.push([{ chatId: msg.chatId, trancar: { manter: [msg.senderId] } }]);
-        }
-        if (cmd === 'fechargrupo' && !(msg.mentions || []).length) return ctx.push([{ chatId: msg.chatId, grupoManual: 'fechar' }]);
-        if (cmd !== 'abrir' && (msg.mentions || []).length) {
-          // /fechar @fulano: fecha o grupo e tira o admin de todos, menos de quem foi marcado (e do criador do grupo). /abrir devolve.
-          return ctx.push([{ chatId: msg.chatId, trancar: { manter: msg.mentions } }]);
-        }
+        // o /fechar grupo eu e o /fechar @fulano (tirar o admin dos outros) foram removidos a pedido do dono (23/12/2026)
+        if (cmd !== 'abrir' && (/^(grupo)?eu$/.test(norma(args)) || (msg.mentions || []).length)) return;
         return ctx.push([{ chatId: msg.chatId, grupoManual: cmd === 'abrir' ? 'abrir' : 'fechar' }]);
       }
       case 'marcar': { // admin: apaga a mensagem dele e reenvia o texto marcando todo mundo do grupo
@@ -486,7 +477,7 @@ class Bot {
     this.store.data.botDesligado = desligar;
     this.store.salvar();
     say(desligar
-      ? '🔴 *Bot desligado.* Não respondo mais nada nos grupos (comandos, jogos, boas-vindas, mutar...) até o dono mandar */ligarbot*.\nO castigo de quem já está de castigo continua, e o admin tirado pelo /fechar grupo eu volta quando o grupo abrir.'
+      ? '🔴 *Bot desligado.* Não respondo mais nada nos grupos (comandos, jogos, boas-vindas, mutar...) até o dono mandar */ligarbot*.\nO castigo de quem já está de castigo continua.'
       : '🟢 *Bot ligado!* Tudo funcionando de novo.');
     return true;
   }
