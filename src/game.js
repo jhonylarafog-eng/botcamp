@@ -51,6 +51,7 @@ Quando o grupo abre e o admin volta, o bot manda /addadmin @fulano de cada um, p
 /lugares — (admin; só se estiver ligado) Adivinha o Lugar: cada um recebe um lugar secreto no privado e descreve sem dizer o nome; quem adivinhar mais, vence
 /desenho — (admin) Desenhe e Adivinhe: na sua vez, o bot manda uma palavra no seu privado; você desenha e manda a imagem pro bot no privado, ele posta no grupo e quem acertar primeiro pontua
 /tecnico — (admin) Jogo do Técnico 11x11: lista aberta ("eu"), o admin começa com /iniciarjogo; cada time vota a formação e cada técnico monta a sua parte (tática + jogadores que combinem) no privado; a partida rola aqui no grupo, lance a lance
+(dono) /desligarbot — desliga o bot inteiro nos grupos · /ligarbot — liga de novo · /statusbot — mostra se está ligado
 (dono) /desativar tudo — desliga tudo, menos o campeonato, os jogos, o castigo, o mutar e a zoeira · /ativar tudo — liga de novo
 (dono) /desativar bem-vindo · /desativar assistência e gol (também /desativar rankings, puskas, moderação, mutar, castigo ou zoeira; /ativar ... liga) · /funcoes — o que está ligado
 /ligarjogo e /desligarjogo [quiz|cidadedorme|lugares|desenho|tecnico] — (admin) liga ou desliga um jogo (todos vêm ligados)
@@ -125,6 +126,7 @@ class Bot {
 
   // comando recebido no PRIVADO de um jogador (Cidade Dorme / Adivinha o Lugar). Devolve respostas, ou null se não for com a gente.
   privado(dados) {
+    if (this.botDesligado()) return null; // desligado: jogos no privado também param
     try {
       const rs = this.jogos.privado(dados);
       this.store.salvar();
@@ -174,6 +176,8 @@ class Bot {
 
   _handle(ctx) {
     const { msg } = ctx;
+    if (this.chaveGeral(ctx)) return; // /ligarbot e /desligarbot (só o dono)
+    if (this.botDesligado()) return; // bot desligado pelo dono: ignora tudo no grupo
     if (msg.senderName) this.store.jogador(msg.senderId, msg.senderName); // guarda o nome de quem fala
     if (this.funcaoAtiva('gols') && this.contagem.antes(ctx)) return; // pedido de gols/assistências com print
     const text = String(msg.text || '').trim();
@@ -464,7 +468,28 @@ class Bot {
   }
 
   // ---------- funções liga/desliga ----------
-  funcaoAtiva(f) { return this.funcoes.ativa(f); }
+  funcaoAtiva(f) { return !this.botDesligado() && this.funcoes.ativa(f); }
+
+  // ---------- chave geral do bot (só o dono) ----------
+  botDesligado() { return !!this.store.data.botDesligado; }
+  chaveGeral(ctx) {
+    const { msg, say } = ctx;
+    const t = norma(String(msg.text || '').trim());
+    if (!t.startsWith(norma(this.prefix))) return false;
+    const cmd = t.slice(norma(this.prefix).length);
+    const ligar = ['ligarbot', 'ativarbot', 'boton', 'botligado'].includes(cmd);
+    const desligar = ['desligarbot', 'desativarbot', 'botoff', 'botdesligado'].includes(cmd);
+    if (cmd === 'statusbot') { say(this.botDesligado() ? '🔴 O bot está *desligado*. Só o dono liga com /ligarbot.' : '🟢 O bot está *ligado*.'); return true; }
+    if (!ligar && !desligar) return false;
+    const ids = [msg.senderId, ...(msg.formasAutor || []), ...Object.values(msg.formas || {}).flat()];
+    if (!this.jogos.ehDono(ids)) { if (!this.botDesligado()) say('Só o dono do bot usa esse comando.'); return true; }
+    this.store.data.botDesligado = desligar;
+    this.store.salvar();
+    say(desligar
+      ? '🔴 *Bot desligado.* Não respondo mais nada nos grupos (comandos, jogos, boas-vindas, mutar...) até o dono mandar */ligarbot*.\nO castigo de quem já está de castigo continua, e o admin tirado pelo /fechar grupo eu volta quando o grupo abrir.'
+      : '🟢 *Bot ligado!* Tudo funcionando de novo.');
+    return true;
+  }
 
   // só o dono: /desativar tudo, /ativar tudo, /desativar bem-vindo, /desativar assistência e gol, /desativartudo... e /funcoes
   comandoFuncoes(ctx, cmd, args) {

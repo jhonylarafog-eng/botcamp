@@ -1,12 +1,12 @@
-# 💗 Sophia no WhatsApp
+# 💗 Sophia + ⚽ bot de campeonato no mesmo número
 
-Este número agora roda só a **Sophia** (`src/sophia.js`): ela conversa no privado, pergunta a idade logo no começo, encerra de vez com menores de 18, não faz conteúdo sexual, diz que é modelo virtual se perguntarem de verdade e manda o link do pack (uma vez, só pra maiores) pelo site da OmegaPay. Grupos são ignorados. As regras dela ficam em `src/vendas/sophia.js`.
+O serviço roda `src/whatsapp.js`: nos **grupos** funciona o bot de campeonato completo (camps, jogos, castigo, mutar, /fechar grupo eu...), e no **privado** quem atende é a **Sophia** (`src/vendas/sophia.js`). Quem está no meio de um jogo (Cidade Dorme, Técnico...) fala com o jogo no privado; o resto das conversas vai pra Sophia.
 
-Variáveis na Railway: `BOT_NUMBER` (número com 55 e DDD), `ADMIN_KEY` (senha da página de pareamento), `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, e um volume em `/data`. Opcionais: `SOPHIA_LINK`, `SOPHIA_PRECO`, `VENDAS_IGNORAR`, `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (avisos).
+Chave geral (só o dono, no grupo): `/desligarbot` desliga o bot de campeonato inteiro (a Sophia continua no privado), `/ligarbot` liga, `/statusbot` mostra. Cada função também liga/desliga com `/desativar ...` e `/ativar ...` (veja /ajuda).
 
-No celular do número: `/bloquear` numa conversa = ela nunca mais responde ali; qualquer mensagem sua pausa a Sophia naquela conversa; `/ia` liga de novo.
+Variáveis na Railway: `BOT_NUMBER`, `ADMIN_KEY`, `GEMINI_API_KEY` ou `ANTHROPIC_API_KEY`, `DONOS`, `PROTEGIDOS`, `FECHAR_MANTER`, `FECHAR_BLOQUEADOS` e um volume em `/data`. `src/sophia.js` (só a Sophia, sem o bot de campeonato) continua no código.
 
-O bot de campeonato antigo foi descontinuado, mas o código continua em `src/whatsapp.js`.
+No celular do número: `/bloquear` numa conversa = a Sophia nunca mais responde ali; qualquer mensagem sua pausa a Sophia naquela conversa; `/ia` liga de novo.
 
 ---
 

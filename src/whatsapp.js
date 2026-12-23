@@ -26,6 +26,9 @@ const { Bot } = require('./game');
 const { criarVigia } = require('./castigo_wa');
 const { criarBoasVindas } = require('./boasvindas');
 const { criarVendas } = require('./vendas/vendas');
+// este número é o da Sophia: no privado quem atende é ela (grupos ficam com o bot de campeonato)
+if (!process.env.VENDAS_PERSONA) process.env.VENDAS_PERSONA = 'sophia';
+if (!process.env.VENDAS_ATIVO) process.env.VENDAS_ATIVO = 'sim';
 const { criarMembros } = require('./vendas/membros');
 const { Grupos } = require('./grupos');
 
@@ -44,16 +47,7 @@ const store = new Store(path.join(DATA_DIR, 'campeonatos.json'));
 const PROTEGIDOS = (process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
 const DONOS = (process.env.DONOS || process.env.PROTEGIDOS || '').split(/[,\s]+/).map((n) => n.replace(/\D/g, '')).filter(Boolean);
 const bot = new Bot(store, { prefix: PREFIX, dataDir: DATA_DIR, protegidos: PROTEGIDOS, donos: DONOS });
-// pedido do dono (dez/2026): uma vez só, desliga tudo menos o campeonato e os jogos. Depois vale o /ativar e o /desativar do grupo.
-if (!store.data.funcoesTudoDesligado1) {
-  store.data.funcoesTudoDesligado1 = true;
-  bot.funcoes.definir(Object.keys(require('./funcoes').FUNCOES), false);
-}
-// o castigo, o mutar e a zoeira voltam e ficam fora do "desativar tudo" (pedido do dono)
-if (!store.data.funcoesFicam1) {
-  store.data.funcoesFicam1 = true;
-  bot.funcoes.definir(require('./funcoes').FICAM, true);
-}
+// todas as funções começam ligadas; o dono liga/desliga pelo grupo (/desativar ..., /desligarbot)
 // grupos autorizados: só o dono decide onde o bot funciona (regra desligada se não houver número de dono)
 const grupos = new Grupos(store, { donos: DONOS });
 const { deveProcessar, jaVista, recente } = require('./entrada');
@@ -709,7 +703,13 @@ const vendas = criarVendas({
   baixar: (m, sock) => downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage }),
   obterSock: () => (estado.conectado ? sockAtual : null),
   // quem está jogando, ou já jogou Cidade Dorme / Adivinha o Lugar alguma vez, nunca recebe nada do atendente
+  // (com a Sophia é diferente: ela conversa com todo mundo, inclusive quem é do grupo; só fica fora enquanto a pessoa joga)
   bloqueado: async (jid) => {
+    if (vendas && vendas.sophia) {
+      if (!sockAtual) return false;
+      for (const c of bot.jogos.chatsComPrivado()) if (bot.jogos.estaJogando(c, await participanteDe(sockAtual, c, jid))) return true;
+      return false;
+    }
     if (bot.jogos.jaJogou([jid])) return true;
     if (!sockAtual) return false;
     if (await membrosDeGrupos.estaEmGrupo([jid])) return true;
@@ -976,7 +976,7 @@ async function processar(sock, m) {
   }
   // /desativar, /ativar e /ligarjogo: só o dono — confere todas as formas de id de quem mandou (número, LID...)
   let formasAutor = null;
-  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?|(des)?bloquearfechar|bloqueadosfechar)(\s|$)/i.test(semAcento)) {
+  if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?|(des)?bloquearfechar|bloqueadosfechar|(des)?ligarbot|(des)?ativarbot|boton|botoff)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
     // quem o dono bloqueou (FECHAR_BLOQUEADOS ou /bloquearfechar) não usa o /fechar nem o /abrir, mesmo sendo admin
     if (/^\S{1}(fechar|abrir)(\s|$)/i.test(semAcento) && await bloqueadoFechar(sock, formasAutor)) {
