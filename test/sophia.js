@@ -302,5 +302,16 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.notStrictEqual(v._estado().chats['5545770000001@s.whatsapp.net'].linkEnviado, true);
   });
 
+  await teste('em jogo: a Sophia não manda o link de quem sumiu nem o lembrete enquanto a pessoa joga', async () => {
+    let jogando = true;
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T22:00:00Z', bloqueado: async () => jogando }); // 19h em Brasília
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: Date.parse('2026-12-22T21:00:00Z') };
+    assert.strictEqual(await v.verificarOfertaSophia(), 0);
+    for (let m = 0; m < 120; m++) { await v.verificarRelembrete(); horas(1 / 60); }
+    assert.strictEqual(enviadas.length, 0);
+    jogando = false;
+    assert.strictEqual(await v.verificarOfertaSophia(), 1);
+  });
+
   console.log(`\n${ok} testes da sophia ok`);
 })();

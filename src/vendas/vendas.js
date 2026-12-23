@@ -665,6 +665,7 @@ function criarVendas(opcoes = {}) {
   async function responder(sock, jid, itens) {
     const chat = chatDe(jid);
     if (chat.pausado || chat.bloqueadoSempre) return;
+    if (sophia && await bloqueado(jid)) return; // o jogo começou enquanto a resposta esperava: a Sophia fica quieta
     virouODia();
 
     // depois do Pix, imagem ou PDF do cliente é o comprovante: confirma, para e avisa o dono (sem depender da IA)
@@ -963,6 +964,7 @@ function criarVendas(opcoes = {}) {
       if (pendentes.has(jid) || timers.has(jid) || !chat.ultimaRespostaBot) continue;
       const parado = t - chat.ultimaRespostaBot;
       if (parado < ofertaSumiuMs || parado > 3 * 24 * 3_600_000) continue;
+      if (await bloqueado(jid)) continue; // jogando agora: o link espera o jogo acabar
       let saiu = false;
       await naFila(jid, async () => { saiu = await enviarOfertaSophia(sock, jid, chat); });
       if (saiu) { enviados += 1; await dormir(10_000 + Math.floor(Math.random() * 20_000)); }
