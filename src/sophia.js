@@ -91,6 +91,7 @@ const sophia = criarVendas({
   obterSock: () => (estado.conectado ? sockAtual : null),
 });
 if (!sophia.ativo) console.log('⚠️ A Sophia está DESLIGADA: coloque VENDAS_ATIVO=sim nas variáveis.');
+sophia.iniciarLembretes(); // link pra quem sumiu + lembrete diário em horários quebrados
 
 async function processar(sock, m) {
   const chatId = m.key.remoteJid;
