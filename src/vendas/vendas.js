@@ -79,6 +79,14 @@ const RELEMBRETES_SOPHIA = [
   'oi bebê, separei umas coisinhas novas pra vc 💗',
   'e aí, curtiu o que eu te mostrei? se não viu ainda, tá aqui 🙈',
 ];
+// pra quem nunca disse a idade: só puxa conversa de volta, sem link, sem flerte (se responder, ela pergunta a idade)
+const RETOMADAS_SEM_IDADE = [
+  'oii sumido(a), tudo bem? 🙂',
+  'ei, sumiu hein kkk como vc tá?',
+  'oi! lembrei de vc agora, tudo certo por aí? 😊',
+  'oii, e aí, como foi seu dia?',
+  'eii, faz tempo que a gente não conversa kkk tudo bem?',
+];
 // quantos por período e janela de horário (minutos desde meia-noite em Brasília)
 const PERIODOS_RELEMBRETE = [
   { de: 8 * 60, ate: 11 * 60 + 30, min: 2, max: 3 },
@@ -987,7 +995,9 @@ function criarVendas(opcoes = {}) {
 
   function elegivelRelembrete(jid, chat) {
     const t = agora().getTime();
-    if (!ehPrivado(jid) || !(chat.idade >= 18) || chat.bloqueadoSempre || chat.pausado || chat.parar) return false;
+    const semIdade = chat.idade === undefined || chat.idade === null;
+    if (!ehPrivado(jid) || !(chat.idade >= 18 || semIdade) || chat.bloqueadoSempre || chat.pausado || chat.parar) return false;
+    if (semIdade && !(chat.historico || []).some((x) => x.role === 'user' && !String(x.content).startsWith('['))) return false; // só quem já falou com ela
     if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
     if (pendentes.has(jid) || timers.has(jid)) return false;
     if ((chat.relembretesSemResposta || 0) >= relembreteSemResp) return false;
@@ -1012,20 +1022,21 @@ function criarVendas(opcoes = {}) {
       let saiu = false;
       await naFila(jid, async () => {
         if (!elegivelRelembrete(jid, chat)) return;
-        const opcoesTexto = RELEMBRETES_SOPHIA.filter((x) => x !== chat.ultimoTextoRelembrete);
+        const adulto = chat.idade >= 18;
+        const opcoesTexto = (adulto ? RELEMBRETES_SOPHIA : RETOMADAS_SEM_IDADE).filter((x) => x !== chat.ultimoTextoRelembrete);
         const frase = opcoesTexto[Math.floor(aleatorio() * opcoesTexto.length)];
-        const texto = `${frase}\n\n${linkSophia}`;
+        const texto = adulto ? `${frase}\n\n${linkSophia}` : frase;
         chat.ultimoRelembrete = agora().getTime();
         chat.ultimoTextoRelembrete = frase;
         chat.relembretesSemResposta = (chat.relembretesSemResposta || 0) + 1;
-        chat.linkEnviado = true;
+        if (adulto) chat.linkEnviado = true;
         anotar(chat, 'assistant', `[lembrete automático] ${texto}`);
         salvar();
         try {
           await enviar(sock, jid, texto);
           chat.ultimaRespostaBot = agora().getTime();
           saiu = true;
-          log.log(`[sophia] lembrete do link enviado: ${jid.split('@')[0]}`);
+          log.log(`[sophia] ${adulto ? 'lembrete do link enviado' : 'lembrete sem link (idade desconhecida) enviado'}: ${jid.split('@')[0]}`);
         } catch (e) {
           log.error('[sophia] falha no lembrete:', e.message);
         }

@@ -271,7 +271,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     const e = v._estado();
     e.chats['5545880000001@s.whatsapp.net'] = { historico: [], idade: 16, bloqueadoSempre: true, ultimaRespostaBot: 1 };
     e.chats['5545880000002@s.whatsapp.net'] = { historico: [], idade: 30, parar: true, ultimaRespostaBot: 1 };
-    e.chats['5545880000003@s.whatsapp.net'] = { historico: [], ultimaRespostaBot: 1 }; // idade desconhecida
+    e.chats['5545880000003@s.whatsapp.net'] = { historico: [], ultimaRespostaBot: 1 }; // idade desconhecida e nunca falou
     for (let d = 0; d < 5; d++) await rodarDia(v, horas);
     assert.deepStrictEqual([...new Set(enviadas.map((x) => x.jid))], ['5545990000000@s.whatsapp.net']);
     assert.strictEqual(enviadas.filter((x) => x.texto.includes(LINK)).length, 3); // ignorou 3 seguidos: para
@@ -291,6 +291,15 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.strictEqual(enviadas.length, antes);
     await rodarDia(v, horas);
     assert.ok(enviadas.slice(antes).some((x) => x.texto.includes(LINK)));
+  });
+
+  await teste('lembrete: quem nunca disse a idade recebe só um "oi sumido", sem link e sem flerte', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    v._estado().chats['5545770000001@s.whatsapp.net'] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], ultimaRespostaBot: 1 };
+    await rodarDia(v, horas);
+    assert.strictEqual(enviadas.length, 1);
+    assert.ok(!enviadas[0].texto.includes(LINK) && !/bebê/.test(enviadas[0].texto));
+    assert.notStrictEqual(v._estado().chats['5545770000001@s.whatsapp.net'].linkEnviado, true);
   });
 
   console.log(`\n${ok} testes da sophia ok`);
