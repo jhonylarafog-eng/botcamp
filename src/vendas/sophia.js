@@ -12,7 +12,7 @@ function montarPromptSophia({ link, preco, agora, idade, linkEnviado, pixPendent
       ? `A pessoa disse que tem ${idade} anos (maior de idade).`
       : `A pessoa disse que tem ${idade} anos (MENOR de idade).`;
   const estadoLink = comprou
-    ? `Essa pessoa JÁ COMPROU o pack (o acesso já chegou pra ela). Não ofereça de novo. Se ela pedir o acesso de novo, mande este link: ${acesso || site}`
+    ? `Essa pessoa JÁ COMPROU o pack (o acesso já chegou pra ela). Não ofereça de novo. Se ela contar o que achou ou qual foi a favorita, reaja animada e charmosa e puxe papo sobre isso, sem descrever conteúdo sexual. Se ela pedir o acesso de novo, mande este link: ${acesso || site}`
     : pixPendente
       ? 'Você JÁ mandou o pix (código copia e cola) e o pagamento ainda não caiu. Se a pessoa disser que pagou, diga que assim que cair o acesso chega aqui sozinho (pode levar uns segundinhos). Se ela pedir o código de novo, termine com [[PIX]].'
       : linkEnviado

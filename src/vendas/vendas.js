@@ -70,7 +70,7 @@ const OFERTAS_SOPHIA = [
   'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
 ];
 // pix mandado, nada pago e a pessoa sumiu: uma cutucada só
-const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 aí dentro tem muito conteúdo que eu garanto que vc vai amar 🙈 compra aí pra vc descobrir... se o código expirar é só me falar que eu mando outro';
+const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 aí dentro tem muito conteúdo que eu garanto que vc vai amar 🙈 compra aí e depois me conta qual foi sua favorita... vou querer saber tudo 😏';
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
 // foto de prévia que vai junto com a oferta e com o lembrete diário (só pra quem já disse que tem 18 ou mais)
 const FOTO_PREVIA = path.join(__dirname, 'sophia-previa.jpg');
