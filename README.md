@@ -1,6 +1,6 @@
 # 💗 Sophia + ⚽ bot de campeonato no mesmo número
 
-O serviço roda `src/whatsapp.js`: nos **grupos** funciona o bot de campeonato completo (camps, jogos, castigo, mutar...), e no **privado** quem atende é a **Sophia** (`src/vendas/sophia.js`). Quem está no meio de um jogo (Cidade Dorme, Técnico...) fala com o jogo no privado; o resto das conversas vai pra Sophia.
+**Desde 24/12/2026 o serviço roda só a Sophia (`src/sophia.js`); o bot de campeonato foi desligado por completo a pedido do dono.** Pra voltar com ele, troque o start do package.json (e o CMD do Dockerfile) pra `src/whatsapp.js`, que roda: nos **grupos** funciona o bot de campeonato completo (camps, jogos, castigo, mutar...), e no **privado** quem atende é a **Sophia** (`src/vendas/sophia.js`). Quem está no meio de um jogo (Cidade Dorme, Técnico...) fala com o jogo no privado; o resto das conversas vai pra Sophia.
 
 Chave geral (só o dono, no grupo): `/desligarbot` desliga o bot de campeonato inteiro (a Sophia continua no privado), `/ligarbot` liga, `/statusbot` mostra. Cada função também liga/desliga com `/desativar ...` e `/ativar ...` (veja /ajuda).
 
