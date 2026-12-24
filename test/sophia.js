@@ -39,7 +39,7 @@ function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, 
     }
     if (url.includes('/api/pix')) {
       chamadas.site.push({ url, opts });
-      return { ok: true, status: 200, json: async () => ({ id: 'pix1', code: '00020101PIXCODE' }) };
+      return { ok: true, status: 200, json: async () => ({ id: 'pix1', code: '00020101PIXCODE', qr: 'data:image/png;base64,' + Buffer.from('qr-falso').toString('base64') }) };
     }
     if (url.includes('/api/status/')) {
       chamadas.site.push({ url, opts });
@@ -53,7 +53,7 @@ function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, 
   };
   const enviadas = [];
   const sock = {
-    sendMessage: async (jid, conteudo, op) => { enviadas.push({ jid, texto: conteudo.text, id: op?.messageId }); return { key: { id: op?.messageId } }; },
+    sendMessage: async (jid, conteudo, op) => { enviadas.push({ jid, texto: conteudo.text ?? conteudo.caption, foto: !!conteudo.image, id: op?.messageId }); return { key: { id: op?.messageId } }; },
     sendPresenceUpdate: async () => {},
     readMessages: async () => {},
   };
@@ -79,7 +79,7 @@ const msgDono = (texto) => ({ key: { remoteJid: JID, id: 'D' + Math.random(), fr
 
 
 const LINK = 'https://site-sophia-production.up.railway.app';
-const OFERTA = /quer ver|quer que eu te mostre|"quero"/;
+const OFERTA = /quer ver|quer que eu te mostre|"quero"|descobrir mais/;
 const ultimoSistema = (chamadas) => chamadas.claude[chamadas.claude.length - 1].system;
 const textos = (enviadas) => enviadas.map((e) => e.texto);
 
@@ -329,6 +329,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await v.receber(sock, msgTexto('tenho 28')); await esperar();
     await v.receber(sock, msgTexto('quero')); await esperar();
     assert.ok(textos(enviadas).includes('00020101PIXCODE')); // o código sai sozinho numa mensagem
+    assert.ok(enviadas.some((e) => e.foto && /qr/i.test(e.texto || ''))); // QR code como imagem
     assert.ok(!textos(enviadas).some((t) => t.includes('[[')));
     assert.strictEqual(chamadas.site[0].opts.headers['x-bot-token'], 'tok');
     assert.strictEqual(await v.verificarPixSophia(), 0);
@@ -352,6 +353,21 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }], idade: 25, ultimaRespostaBot: 1, comprou: true };
     await rodarDia(v, horas);
     assert.strictEqual(enviadas.length, 0);
+  });
+
+  await teste('foto de prévia: oferta e lembrete mandam a foto com "vem me descobrir mais, amor ❤️" (só pra maior de idade)', async () => {
+    const { v, sock, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    const fotos = [];
+    const envia = sock.sendMessage;
+    sock.sendMessage = async (jid, c, op) => { if (c.image) fotos.push({ jid, legenda: c.caption, bytes: c.image.length }); return envia(jid, c, op); };
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };
+    v._estado().chats['5545770000001@s.whatsapp.net'] = { historico: [{ role: 'user', content: 'oi' }], ultimaRespostaBot: 1 };
+    await rodarDia(v, horas);
+    assert.strictEqual(fotos.length, 1);
+    assert.strictEqual(fotos[0].jid, JID);
+    assert.strictEqual(fotos[0].legenda, 'vem me descobrir mais, amor ❤️');
+    assert.ok(fotos[0].bytes > 10000);
+    assert.ok(v._estado().chats[JID].historico.some((h) => h.content.includes('foto sua de prévia')));
   });
 
   console.log(`\n${ok} testes da sophia ok`);

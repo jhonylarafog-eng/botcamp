@@ -70,6 +70,9 @@ const OFERTAS_SOPHIA = [
   'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
 ];
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
+// foto de prévia que vai junto com a oferta e com o lembrete diário (só pra quem já disse que tem 18 ou mais)
+const FOTO_PREVIA = path.join(__dirname, 'sophia-previa.jpg');
+const LEGENDA_PREVIA = 'vem me descobrir mais, amor ❤️';
 // lembrete diário com o link (pedido do dono): manhã, tarde e noite, em horários quebrados
 const RELEMBRETES_SOPHIA = [
   'oii sumido(a) 🙈 já viu o que eu separei pra vc?',
@@ -180,6 +183,28 @@ function criarVendas(opcoes = {}) {
   const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
   const siteSophia = String(env.SOPHIA_SITE || linkSophia).trim().replace(/\/+$/, '');
   const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
+  const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
+  let fotoPrevia; // carregada na primeira vez; null = sem foto
+  function obterFotoPrevia() {
+    if (fotoPrevia !== undefined) return fotoPrevia;
+    if (String(env.SOPHIA_FOTO || '').toLowerCase() === 'nao') return (fotoPrevia = null);
+    try { fotoPrevia = opcoes.fotoPrevia || fs.readFileSync(env.SOPHIA_FOTO || FOTO_PREVIA); } catch (e) { fotoPrevia = null; }
+    return fotoPrevia;
+  }
+  // manda a foto de prévia com a legenda; sem foto, manda só a legenda
+  async function enviarPrevia(sock, jid) {
+    const foto = obterFotoPrevia();
+    if (!foto) return enviar(sock, jid, legendaPrevia);
+    const chat = chatDe(jid);
+    try { await sock.sendPresenceUpdate('composing', jid); } catch (e) { /* ok */ }
+    await dormir(1500);
+    const id = gerarId();
+    lembrarId(id);
+    chat.ultimoEnvio = agora().getTime();
+    const res = await sock.sendMessage(jid, { image: foto, caption: legendaPrevia, mimetype: 'image/jpeg' }, { messageId: id });
+    if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
+    chat.ultimoEnvio = agora().getTime();
+  }
   const ofertaApos = Number(env.SOPHIA_OFERTA_APOS || 3); // respostas depois de saber que é maior, sem link, até ela mandar sozinha
   const ofertaSumiuMs = Number(env.SOPHIA_OFERTA_SUMIU_MIN || 40) * 60_000; // pessoa parou de responder sem ter recebido o link
   const relembreteOn = sophia && String(env.SOPHIA_RELEMBRETE || 'sim').toLowerCase() !== 'nao';
@@ -944,12 +969,12 @@ function criarVendas(opcoes = {}) {
   // ---------- Sophia: link do pack pra todo maior de idade ----------
   async function enviarOfertaSophia(sock, jid, chat) {
     if (chat.linkEnviado || chat.comprou || chat.pausado || chat.bloqueadoSempre || !(chat.idade >= 18)) return false;
-    const texto = OFERTAS_SOPHIA[soDigitos(jid).length % OFERTAS_SOPHIA.length];
     chat.linkEnviado = true; chat.ofertaAuto = true;
-    anotar(chat, 'assistant', texto);
+    anotar(chat, 'assistant', `[mandou uma foto sua de prévia com a legenda "${legendaPrevia}"]`);
     salvar();
     try {
-      await enviar(sock, jid, texto);
+      if (obterFotoPrevia()) await enviarPrevia(sock, jid);
+      else await enviar(sock, jid, OFERTAS_SOPHIA[soDigitos(jid).length % OFERTAS_SOPHIA.length]);
       chat.ultimaRespostaBot = agora().getTime();
       salvar();
       log.log(`[sophia] oferta do pack enviada: ${jid.split('@')[0]}`);
@@ -962,6 +987,7 @@ function criarVendas(opcoes = {}) {
 
   // ---------- Sophia: pix direto na conversa ----------
   // Gera o pix pelo site (LynxPay), manda o código copia e cola e, quando o pagamento cai, manda o acesso sozinha.
+  const qrs = new Map(); // QR code de cada pix (só em memória)
   function pixPendente(chat) {
     return !!(chat.pix && !chat.pix.pago && agora().getTime() - chat.pix.em < pixValidadeMs);
   }
@@ -985,10 +1011,18 @@ function criarVendas(opcoes = {}) {
         const r = await chamarSite('/api/pix', { method: 'POST', body: JSON.stringify({ name: (chat.nome || 'whatsapp').slice(0, 60), adult: true }) });
         if (!r.ok || !r.corpo.id || !r.corpo.code) throw new Error(`site respondeu ${r.status}: ${JSON.stringify(r.corpo).slice(0, 200)}`);
         chat.pix = { id: String(r.corpo.id), code: String(r.corpo.code), em: agora().getTime() };
+        qrs.set(chat.pix.id, String(r.corpo.qr || ''));
       }
       anotar(chat, 'assistant', '[pix copia e cola enviado]');
       salvar();
-      await enviar(sock, jid, 'é só copiar o código aqui embaixo e colar no pix copia e cola do seu banco 💗 assim que cair, o acesso chega aqui na hora');
+      const qr = qrs.get(chat.pix.id) || '';
+      const m = /^data:image\/\w+;base64,(.+)$/.exec(qr);
+      if (m) {
+        const id = gerarId(); lembrarId(id);
+        const res = await sock.sendMessage(jid, { image: Buffer.from(m[1], 'base64'), caption: 'qr code do pix 💗', mimetype: 'image/png' }, { messageId: id });
+        if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
+      }
+      await enviar(sock, jid, 'ou copia o código aqui embaixo e cola no pix copia e cola do seu banco 🙈 assim que cair, o acesso chega aqui na hora');
       await enviar(sock, jid, chat.pix.code);
       chat.ultimaRespostaBot = agora().getTime();
       salvar();
@@ -1109,15 +1143,16 @@ function criarVendas(opcoes = {}) {
         const adulto = chat.idade >= 18;
         const opcoesTexto = (adulto ? RELEMBRETES_SOPHIA : RETOMADAS_SEM_IDADE).filter((x) => x !== chat.ultimoTextoRelembrete);
         const frase = opcoesTexto[Math.floor(aleatorio() * opcoesTexto.length)];
-        const texto = adulto ? `${frase}\n\n${CHAMADA_PIX}` : frase;
+        const texto = adulto ? '' : frase;
         chat.ultimoRelembrete = agora().getTime();
         chat.ultimoTextoRelembrete = frase;
         chat.relembretesSemResposta = (chat.relembretesSemResposta || 0) + 1;
         if (adulto) chat.linkEnviado = true;
-        anotar(chat, 'assistant', `[lembrete automático] ${texto}`);
+        anotar(chat, 'assistant', adulto ? `[lembrete automático: mandou uma foto sua de prévia com a legenda "${legendaPrevia}"]` : `[lembrete automático] ${texto}`);
         salvar();
         try {
-          await enviar(sock, jid, texto);
+          if (adulto) await enviarPrevia(sock, jid);
+          else await enviar(sock, jid, texto);
           chat.ultimaRespostaBot = agora().getTime();
           saiu = true;
           log.log(`[sophia] ${adulto ? 'lembrete do pack enviado' : 'lembrete sem oferta (idade desconhecida) enviado'}: ${jid.split('@')[0]}`);
