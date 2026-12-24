@@ -69,6 +69,8 @@ const OFERTAS_SOPHIA = [
   'ei, tenho umas coisinhas que acho que vc vai curtir 🙈 quer que eu te mostre?',
   'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
 ];
+// pix mandado, nada pago e a pessoa sumiu: uma cutucada só
+const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 tô te esperando aqui viu... acho que vc vai amar o que eu separei 🙈 se o código expirar é só me falar que eu mando outro';
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
 // foto de prévia que vai junto com a oferta e com o lembrete diário (só pra quem já disse que tem 18 ou mais)
 const FOTO_PREVIA = path.join(__dirname, 'sophia-previa.jpg');
@@ -185,6 +187,7 @@ function criarVendas(opcoes = {}) {
   const siteSophia = String(env.SOPHIA_SITE || linkSophia).trim().replace(/\/+$/, '');
   const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
   const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
+  const cutucadaMs = Number(env.SOPHIA_CUTUCADA_MIN || 15) * 60_000;
   let fotoPrevia; // carregada na primeira vez; null = sem foto
   function obterFotoPrevia() {
     if (fotoPrevia !== undefined) return fotoPrevia;
@@ -1049,7 +1052,21 @@ function criarVendas(opcoes = {}) {
       if (agora().getTime() - chat.pix.em > 3 * 3_600_000) continue; // pix velho: não fica perguntando pra sempre
       let r;
       try { r = await chamarSite(`/api/status/${encodeURIComponent(chat.pix.id)}`); } catch (e) { continue; }
-      if (!r.ok || !r.corpo.paid) continue;
+      if (!r.ok || !r.corpo.paid) {
+        // 15 min sem pagar e sem falar nada depois do pix: uma cutucada (uma vez por pix, das 9h às 23h)
+        const h = horaSP();
+        const parado = agora().getTime() - chat.pix.em;
+        if (!chat.pix.cutucou && parado >= cutucadaMs && parado < pixValidadeMs && (chat.ultimaMsgCliente || 0) <= chat.pix.em
+          && h >= 9 && h < 23 && !chat.pausado && !chat.bloqueadoSempre && !(await bloqueado(jid))) {
+          chat.pix.cutucou = true;
+          anotar(chat, 'assistant', CUTUCADA_PIX);
+          salvar();
+          await naFila(jid, async () => {
+            try { await enviar(sock, jid, CUTUCADA_PIX); chat.ultimaRespostaBot = agora().getTime(); salvar(); log.log(`[sophia] cutucada do pix enviada: ${jid.split('@')[0]}`); } catch (e) { log.error('[sophia] falha na cutucada:', e.message); }
+          });
+        }
+        continue;
+      }
       chat.pix.pago = true; chat.comprou = true; chat.acesso = r.corpo.link || null; chat.compradoEm = agora().getTime();
       anotar(chat, 'assistant', '[pagamento confirmado, acesso enviado]');
       salvar();

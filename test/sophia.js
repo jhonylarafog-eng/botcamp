@@ -352,6 +352,28 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await v.receber(sock, msgTexto('valeu')); await esperar();
     assert.ok(ultimoSistema(chamadas).includes('JÁ COMPROU'));
   });
+  await teste('pix: mandou o pix, não pagou e sumiu: depois de 15 min uma cutucada só', async () => {
+    const { v, sock, enviadas, horas } = montar({ respostas: ['legal\n[[IDADE|30]]', 'aaa vou te mandar 🙈\n[[PIX]]'], inicio: '2026-12-22T15:00:00Z' });
+    await v.receber(sock, msgTexto('tenho 30')); await esperar();
+    await v.receber(sock, msgTexto('quero')); await esperar();
+    const n = enviadas.length;
+    horas(0.1); await v.verificarPixSophia(); await esperar();
+    assert.strictEqual(enviadas.length, n); // cedo
+    horas(0.2); await v.verificarPixSophia(); await esperar();
+    assert.ok(textos(enviadas).some((t) => t.includes('ainda não pagou')));
+    const m = enviadas.length;
+    horas(0.1); await v.verificarPixSophia(); await esperar();
+    assert.strictEqual(enviadas.length, m); // só uma vez
+  });
+  await teste('pix: se a pessoa falou depois do pix, não cutuca', async () => {
+    const { v, sock, enviadas, horas } = montar({ respostas: ['legal\n[[IDADE|30]]', 'aaa vou te mandar 🙈\n[[PIX]]', 'tá bom bebê'], inicio: '2026-12-22T15:00:00Z' });
+    await v.receber(sock, msgTexto('tenho 30')); await esperar();
+    await v.receber(sock, msgTexto('quero')); await esperar();
+    horas(0.05);
+    await v.receber(sock, msgTexto('vou pagar daqui a pouco')); await esperar();
+    horas(0.3); await v.verificarPixSophia(); await esperar();
+    assert.ok(!textos(enviadas).some((t) => t.includes('ainda não pagou')));
+  });
   await teste('pix: quem não disse a idade ou é menor nunca recebe pix', async () => {
     const { v, sock, enviadas, chamadas } = montar({ respostas: ['ok\n[[PIX]]'] });
     await v.receber(sock, msgTexto('quero')); await esperar();
