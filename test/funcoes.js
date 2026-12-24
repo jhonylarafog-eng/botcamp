@@ -123,3 +123,16 @@ assert.match(txt(diz(DONO, '/ligarbot')), /Bot ligado/);
 assert.ok(!bot.botDesligado() && bot.funcaoAtiva('bemvindo'));
 assert.match(txt(diz(ZE, '/maisgay')), /./);
 console.log('✅ funções liga/desliga: ok');
+
+// ao escolher o time: mostra o time dele e todos os outros (com vaga e preenchidos), marcando todo mundo do camp
+{
+  const b2 = new Bot(new Store(null), { rng: () => 0.3 });
+  const d2 = (n, t, adm) => b2.handle({ chatId: 'c@g.us', senderId: `551190000000${n}@s.whatsapp.net`, senderName: 'N' + n, text: t, isAdmin: !!adm });
+  d2(1, '/iniciarcampx2', true); d2(1, '1', true); d2(1, '4', true);
+  d2(3, 'san'); d2(4, 'san');
+  const r = d2(5, 'fla')[0];
+  assert.match(r.text, /FLAMENGO\* ▸ @5511900000005/);
+  assert.match(r.text, /TIMES COM VAGA/); assert.match(r.text, /TIMES PREENCHIDOS[\s\S]*SANTOS\* ▸ @5511900000003 & @5511900000004/);
+  assert.deepStrictEqual([...r.mentions].sort(), ['5511900000003', '5511900000004', '5511900000005'].map((n) => `${n}@s.whatsapp.net`).sort());
+  console.log('✅ escolher time mostra todos os times: ok');
+}

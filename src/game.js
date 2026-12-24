@@ -839,6 +839,18 @@ class Bot {
     return `${c.cores || '⚪'} *${c.nome.toUpperCase()}* ▸ ${nomes.join(' & ')}`;
   }
 
+  // depois que alguém escolhe o time: todos os outros times (com vaga e preenchidos), marcando quem está em cada um
+  outrosTimes(camp, tirar = []) {
+    const outros = camp.clubes.filter((c) => !tirar.includes(c));
+    if (!outros.length) return '';
+    const livres = outros.filter((c) => c.jogadores.length < camp.tamanho);
+    const cheios = outros.filter((c) => c.jogadores.length >= camp.tamanho);
+    let txt = '';
+    if (livres.length) txt += `\n\n🟡 *TIMES COM VAGA*\n${livres.map((c) => this.linhaTime(camp, c)).join('\n')}`;
+    if (cheios.length) txt += `\n\n✅ *TIMES PREENCHIDOS*\n${cheios.map((c) => this.linhaTime(camp, c)).join('\n')}`;
+    return txt;
+  }
+
   // /listacamp: times livres e preenchidos, marcando as pessoas
   // depois que as inscrições fecham: os jogos da rodada com quem joga (marcados), o estado de cada um e as reservas
   jogosEmAndamento(ctx, camp) {
@@ -1435,7 +1447,8 @@ class Bot {
     clube.jogadores.push(id);
     let txt = `✅ ${tag(id)} ${antigo ? `saiu do ${antigo.nome} e ` : ''}entrou no time!\n\n${this.blocoTime(camp, clube)}`;
     if (antigo) txt += `\n\n_Como ficou o ${antigo.nome}:_\n${this.blocoTime(camp, antigo, true)}`;
-    say(txt, [...clube.jogadores, ...(antigo ? antigo.jogadores : [])]);
+    txt += this.outrosTimes(camp, [clube, antigo]);
+    say(txt, camp.clubes.flatMap((c) => c.jogadores)); // marca todo mundo que já está no camp
     if (camp.clubes.every((c) => c.jogadores.length >= camp.tamanho)) {
       return camp.aleatorio ? this.comecarAleatorio(ctx, camp) : this.comecarMataMata(ctx, camp);
     }
