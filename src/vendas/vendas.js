@@ -93,10 +93,11 @@ const RETOMADAS_SEM_IDADE = [
   'eii, faz tempo que a gente não conversa kkk tudo bem?',
 ];
 // quantos por período e janela de horário (minutos desde meia-noite em Brasília)
+// (min/max valem quando tem pouca gente; com mais gente, o dia é dividido pra chegar em todo mundo: 25% manhã, 35% tarde, 40% noite)
 const PERIODOS_RELEMBRETE = [
-  { de: 8 * 60, ate: 11 * 60 + 30, min: 2, max: 3 },
-  { de: 13 * 60, ate: 17 * 60 + 30, min: 3, max: 4 },
-  { de: 19 * 60, ate: 23 * 60, min: 4, max: 5 },
+  { de: 8 * 60, ate: 11 * 60 + 30, min: 2, max: 3, peso: 0.25 },
+  { de: 13 * 60, ate: 17 * 60 + 30, min: 3, max: 4, peso: 0.35 },
+  { de: 19 * 60, ate: 23 * 60, min: 4, max: 5, peso: 0.40 },
 ];
 const primeiroNome = (nome) => {
   const p = String(nome || '').trim().split(/\s+/)[0];
@@ -212,6 +213,7 @@ function criarVendas(opcoes = {}) {
   const relembreteSemResp = Number(env.SOPHIA_RELEMBRETE_MAX_SEM_RESPOSTA || 3); // ignorou tantos seguidos: para de mandar
   const relembreteQuietoMs = Number(env.SOPHIA_RELEMBRETE_QUIETO_HORAS || 3) * 3_600_000; // não interrompe conversa recente
   const aleatorio = opcoes.aleatorio || Math.random;
+  const relembreteMaxDia = Number(env.SOPHIA_RELEMBRETE_MAX_DIA || 150); // trava de segurança pro número não ser banido
   const modelo = env.VENDAS_MODELO || 'claude-haiku-5-5';
   const modeloGemini = env.VENDAS_MODELO_GEMINI || 'gemini-flash-latest';
   const provedor = String(env.VENDAS_PROVEDOR || (env.ANTHROPIC_API_KEY ? 'claude' : env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
@@ -1094,11 +1096,12 @@ function criarVendas(opcoes = {}) {
   // pra parar, é menor, foi bloqueado pelo dono ou está conversando agora fica de fora.
   function planoDoDia() {
     const d = hoje();
-    if (estado.relembrete?.dia === d) return estado.relembrete;
+    if (estado.relembrete?.dia === d && estado.relembrete.v === 2) return estado.relembrete;
     const zero = Date.parse(`${d}T00:00:00-03:00`);
     const horarios = [];
+    const pessoas = Math.min(relembreteMaxDia, Object.entries(estado.chats).filter(([jid, chat]) => podeReceberRelembrete(jid, chat)).length);
     for (const p of PERIODOS_RELEMBRETE) {
-      const n = p.min + Math.floor(aleatorio() * (p.max - p.min + 1));
+      const n = Math.max(p.min + Math.floor(aleatorio() * (p.max - p.min + 1)), Math.ceil(pessoas * p.peso));
       const fatia = (p.ate - p.de) / n;
       for (let i = 0; i < n; i++) {
         const minuto = p.de + fatia * i + Math.floor(aleatorio() * Math.max(1, fatia - 6));
@@ -1106,15 +1109,23 @@ function criarVendas(opcoes = {}) {
       }
     }
     horarios.sort((a, b) => a - b);
-    estado.relembrete = { dia: d, horarios, feitos: horarios.filter((h) => h <= agora().getTime() - 30 * 60_000).length };
+    estado.relembrete = { v: 2, dia: d, horarios, feitos: horarios.filter((h) => h <= agora().getTime() - 30 * 60_000).length };
     salvar();
     return estado.relembrete;
+  }
+
+  // quem pode entrar na roda do dia (sem olhar horário)
+  function podeReceberRelembrete(jid, chat) {
+    const semIdade = chat.idade === undefined || chat.idade === null;
+    if (!ehPrivado(jid) || !(chat.idade >= 18 || semIdade) || chat.bloqueadoSempre || chat.pausado || chat.parar || chat.comprou) return false;
+    if ((chat.relembretesSemResposta || 0) >= relembreteSemResp) return false;
+    return (chat.historico || []).some((x) => x.role === 'user' && !String(x.content).startsWith('['));
   }
 
   function elegivelRelembrete(jid, chat) {
     const t = agora().getTime();
     const semIdade = chat.idade === undefined || chat.idade === null;
-    if (!ehPrivado(jid) || !(chat.idade >= 18 || semIdade) || chat.bloqueadoSempre || chat.pausado || chat.parar || chat.comprou) return false;
+    if (!podeReceberRelembrete(jid, chat)) return false;
     if (semIdade && !(chat.historico || []).some((x) => x.role === 'user' && !String(x.content).startsWith('['))) return false; // só quem já falou com ela
     if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
     if (pendentes.has(jid) || timers.has(jid)) return false;

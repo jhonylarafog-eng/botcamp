@@ -262,17 +262,27 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     return horarios;
   }
 
-  await teste('lembrete: 9 a 12 por dia, manhã/tarde/noite, cada pessoa 1 vez, com o link', async () => {
+  await teste('lembrete: manhã/tarde/noite em horário quebrado, todo mundo recebe, cada pessoa 1 vez', async () => {
     const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' }); // meia-noite em Brasília
     povoar(v, 20);
     const minutos = await rodarDia(v, horas);
-    assert.ok(minutos.length >= 9 && minutos.length <= 12, 'enviou ' + minutos.length);
+    assert.strictEqual(minutos.length, 20); // todo mundo, cada um 1 vez
     const manha = minutos.filter((m) => m >= 480 && m <= 690).length, tarde = minutos.filter((m) => m >= 780 && m <= 1050).length, noite = minutos.filter((m) => m >= 1140 && m <= 1380).length;
-    assert.ok(manha >= 2 && manha <= 3 && tarde >= 3 && tarde <= 4 && noite >= 4 && noite <= 5, `${manha}/${tarde}/${noite}`);
+    assert.ok(manha >= 4 && tarde >= 6 && noite >= 7 && manha + tarde + noite === 20, `${manha}/${tarde}/${noite}`);
     assert.ok(minutos.some((m) => m % 5 !== 0), 'horários quebrados');
     const comLink = enviadas.filter((e) => OFERTA.test(e.texto));
     assert.strictEqual(comLink.length, minutos.length);
     assert.strictEqual(new Set(comLink.map((e) => e.jid)).size, comLink.length);
+  });
+
+  await teste('lembrete: com muita gente, o dia é dividido pra chegar em todo mundo (cada um 1 vez)', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    povoar(v, 45);
+    const minutos = await rodarDia(v, horas);
+    assert.strictEqual(minutos.length, 45);
+    assert.strictEqual(new Set(enviadas.filter((e) => OFERTA.test(e.texto || '')).map((e) => e.jid)).size, 45);
+    const manha = minutos.filter((m) => m >= 480 && m <= 690).length, noite = minutos.filter((m) => m >= 1140 && m <= 1380).length;
+    assert.ok(manha >= 10 && noite >= 16, `${manha}/${noite}`);
   });
 
   await teste('lembrete: a mesma pessoa no máximo 1 vez por dia; menor, bloqueado, quem pediu pra parar e quem ignorou 3 ficam de fora', async () => {
