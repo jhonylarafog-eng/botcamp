@@ -67,7 +67,7 @@ const DESPEDIDA_MENOR = 'aaa vc é novinho demais pra conversar comigo 😅 se c
 const OFERTAS_SOPHIA = [
   'ó bebê, separei uma surpresinha pra vc aqui 🙈 quer ver?',
   'ei, tenho umas coisinhas que acho que vc vai curtir 🙈 quer que eu te mostre?',
-  'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
+  'bebê, separei umas fotos e vídeos meus 💗 quer ver?',
 ];
 const AVISO_PIX_VENCEU = 'ei, o código do pix que eu te mandei venceu 🥺 vou te mandar outro rapidinho, tá?';
 // pix mandado, nada pago e a pessoa sumiu: uma cutucada só
@@ -1012,7 +1012,7 @@ function criarVendas(opcoes = {}) {
   async function enviarPixSophia(sock, jid, chat, { renovar = false } = {}) {
     try {
       if (chat.comprou && chat.acesso) {
-        await enviar(sock, jid, `vc já tem meu pack bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
+        await enviar(sock, jid, `vc já tem minhas fotos e vídeos bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
         return true;
       }
       if (renovar || !pixPendente(chat)) {
