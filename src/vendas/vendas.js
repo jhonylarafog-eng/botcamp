@@ -45,7 +45,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO|IDADE|MENOR)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO|IDADE|MENOR|PIX)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -63,11 +63,13 @@ const LEMBRETES = [
 const LINK_SOPHIA = 'https://site-sophia-production.up.railway.app';
 const DESPEDIDA_MENOR = 'aaa vc é novinho demais pra conversar comigo 😅 se cuida, tá? tchau';
 // o link do pack vai pra TODO maior de idade (pedido do dono): se a conversa não chegou nele, a Sophia manda assim
+// a oferta agora é uma pergunta (sem link); quem diz que quer recebe o pix aqui mesmo
 const OFERTAS_SOPHIA = [
-  'ó bebê, tenho uma surpresinha pra vc aqui 🙈 acho que vc vai gostar bastante',
-  'ei, separei umas coisinhas pra vc ver 🙈 acho que vc vai curtir',
-  'tenho uma surpresinha pra vc bebê, dá uma olhada 💗',
+  'ó bebê, separei uma surpresinha pra vc aqui 🙈 quer ver?',
+  'ei, tenho umas coisinhas que acho que vc vai curtir 🙈 quer que eu te mostre?',
+  'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
 ];
+const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
 // lembrete diário com o link (pedido do dono): manhã, tarde e noite, em horários quebrados
 const RELEMBRETES_SOPHIA = [
   'oii sumido(a) 🙈 já viu o que eu separei pra vc?',
@@ -176,6 +178,8 @@ function criarVendas(opcoes = {}) {
   const ativo = String(env.VENDAS_ATIVO || '').toLowerCase() === 'sim';
   const sophia = String(env.VENDAS_PERSONA || '').toLowerCase() === 'sophia';
   const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
+  const siteSophia = String(env.SOPHIA_SITE || linkSophia).trim().replace(/\/+$/, '');
+  const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
   const ofertaApos = Number(env.SOPHIA_OFERTA_APOS || 3); // respostas depois de saber que é maior, sem link, até ela mandar sozinha
   const ofertaSumiuMs = Number(env.SOPHIA_OFERTA_SUMIU_MIN || 40) * 60_000; // pessoa parou de responder sem ter recebido o link
   const relembreteOn = sophia && String(env.SOPHIA_RELEMBRETE || 'sim').toLowerCase() !== 'nao';
@@ -329,6 +333,9 @@ function criarVendas(opcoes = {}) {
     agora: quando(),
     idade: extra.idade,
     linkEnviado: !!extra.linkEnviado,
+    pixPendente: !!extra.pixPendente,
+    comprou: !!extra.comprou,
+    acesso: extra.acesso,
   }) : (prospec ? P.montarPromptProspeccao : montarPrompt)({
     fase,
     perfil,
@@ -747,7 +754,7 @@ function criarVendas(opcoes = {}) {
     let resposta;
     try {
       resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null,
-        sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
+        sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado, pixPendente: pixPendente(chat), comprou: chat.comprou, acesso: chat.acesso } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, String(e.message).slice(0, 160));
       // a Sophia não deixa a pessoa no vácuo: tenta de novo daqui a pouco (até 3 vezes) com o que já está no histórico
@@ -770,6 +777,7 @@ function criarVendas(opcoes = {}) {
     chat.tentativasIA = 0;
     let { texto, acoes } = tirarMarcacoes(resposta);
     let menor = false;
+    let querPix = false;
     if (sophia) {
       for (const a of acoes) {
         if (a.tipo === 'IDADE') { const n = parseInt(a.motivo, 10); if (n > 0 && n < 120) chat.idade = n; }
@@ -781,7 +789,8 @@ function criarVendas(opcoes = {}) {
         texto = texto.split(/\n\s*\n/).filter((p) => !p.includes(linkSophia)).join('\n\n').trim();
       }
       if (texto.includes(linkSophia)) chat.linkEnviado = true;
-      acoes = acoes.filter((a) => a.tipo !== 'IDADE' && a.tipo !== 'MENOR');
+      querPix = !menor && chat.idade >= 18 && acoes.some((a) => a.tipo === 'PIX');
+      acoes = acoes.filter((a) => a.tipo !== 'IDADE' && a.tipo !== 'MENOR' && a.tipo !== 'PIX');
       if (menor) acoes = [];
     }
     // robô da empresa: fala uma vez só (pedindo pra chamar o responsável) e depois fica quieto até aparecer uma pessoa
@@ -821,6 +830,8 @@ function criarVendas(opcoes = {}) {
     }
 
     if (prospec && env.PIX_CHAVE && texto.includes(env.PIX_CHAVE)) { chat.pixEm = agora().getTime(); chat.pixEnviado = true; salvar(); }
+
+    if (querPix) { await dormir(1500); await enviarPixSophia(sock, jid, chat); }
 
     if (menor) {
       chat.bloqueadoSempre = true; chat.pausado = true; chat.motivo = 'menor de idade';
@@ -932,9 +943,8 @@ function criarVendas(opcoes = {}) {
 
   // ---------- Sophia: link do pack pra todo maior de idade ----------
   async function enviarOfertaSophia(sock, jid, chat) {
-    if (chat.linkEnviado || chat.pausado || chat.bloqueadoSempre || !(chat.idade >= 18)) return false;
-    const frase = OFERTAS_SOPHIA[soDigitos(jid).length % OFERTAS_SOPHIA.length];
-    const texto = `${frase}\n\n${linkSophia}`;
+    if (chat.linkEnviado || chat.comprou || chat.pausado || chat.bloqueadoSempre || !(chat.idade >= 18)) return false;
+    const texto = OFERTAS_SOPHIA[soDigitos(jid).length % OFERTAS_SOPHIA.length];
     chat.linkEnviado = true; chat.ofertaAuto = true;
     anotar(chat, 'assistant', texto);
     salvar();
@@ -942,12 +952,84 @@ function criarVendas(opcoes = {}) {
       await enviar(sock, jid, texto);
       chat.ultimaRespostaBot = agora().getTime();
       salvar();
-      log.log(`[sophia] link do pack enviado: ${jid.split('@')[0]}`);
+      log.log(`[sophia] oferta do pack enviada: ${jid.split('@')[0]}`);
       return true;
     } catch (e) {
       log.error('[sophia] falha ao mandar o link:', e.message);
       return false;
     }
+  }
+
+  // ---------- Sophia: pix direto na conversa ----------
+  // Gera o pix pelo site (LynxPay), manda o código copia e cola e, quando o pagamento cai, manda o acesso sozinha.
+  function pixPendente(chat) {
+    return !!(chat.pix && !chat.pix.pago && agora().getTime() - chat.pix.em < pixValidadeMs);
+  }
+
+  async function chamarSite(caminho, init = {}) {
+    const res = await fetchImpl(siteSophia + caminho, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(env.SOPHIA_BOT_TOKEN ? { 'x-bot-token': env.SOPHIA_BOT_TOKEN } : {}), ...(init.headers || {}) },
+    });
+    const corpo = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, corpo };
+  }
+
+  async function enviarPixSophia(sock, jid, chat) {
+    try {
+      if (chat.comprou && chat.acesso) {
+        await enviar(sock, jid, `vc já tem meu pack bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
+        return true;
+      }
+      if (!pixPendente(chat)) {
+        const r = await chamarSite('/api/pix', { method: 'POST', body: JSON.stringify({ name: (chat.nome || 'whatsapp').slice(0, 60), adult: true }) });
+        if (!r.ok || !r.corpo.id || !r.corpo.code) throw new Error(`site respondeu ${r.status}: ${JSON.stringify(r.corpo).slice(0, 200)}`);
+        chat.pix = { id: String(r.corpo.id), code: String(r.corpo.code), em: agora().getTime() };
+      }
+      anotar(chat, 'assistant', '[pix copia e cola enviado]');
+      salvar();
+      await enviar(sock, jid, 'é só copiar o código aqui embaixo e colar no pix copia e cola do seu banco 💗 assim que cair, o acesso chega aqui na hora');
+      await enviar(sock, jid, chat.pix.code);
+      chat.ultimaRespostaBot = agora().getTime();
+      salvar();
+      log.log(`[sophia] pix enviado na conversa: ${jid.split('@')[0]}`);
+      return true;
+    } catch (e) {
+      log.error('[sophia] não consegui gerar o pix:', e.message);
+      try {
+        await enviar(sock, jid, `ai, deu um probleminha aqui no pix 😅 mas vc consegue pelo meu site, é rapidinho:\n\n${linkSophia}`);
+        chat.linkEnviado = true; salvar();
+      } catch (e2) { /* sem conexão */ }
+      return false;
+    }
+  }
+
+  async function verificarPixSophia() {
+    const sock = opcoes.obterSock && opcoes.obterSock();
+    if (!ativo || !sophia || !sock) return 0;
+    let pagos = 0;
+    for (const [jid, chat] of Object.entries(estado.chats)) {
+      if (!chat.pix || chat.pix.pago || chat.comprou) continue;
+      if (agora().getTime() - chat.pix.em > 3 * 3_600_000) continue; // pix velho: não fica perguntando pra sempre
+      let r;
+      try { r = await chamarSite(`/api/status/${encodeURIComponent(chat.pix.id)}`); } catch (e) { continue; }
+      if (!r.ok || !r.corpo.paid) continue;
+      chat.pix.pago = true; chat.comprou = true; chat.acesso = r.corpo.link || null; chat.compradoEm = agora().getTime();
+      anotar(chat, 'assistant', '[pagamento confirmado, acesso enviado]');
+      salvar();
+      log.log(`[sophia] VENDA confirmada pelo WhatsApp: ${jid.split('@')[0]}`);
+      pagos += 1;
+      await naFila(jid, async () => {
+        try {
+          await enviar(sock, jid, 'aaa caiu aqui 💗 obrigada bebê');
+          if (chat.acesso) await enviar(sock, jid, `tá aqui sua surpresinha, salva esse link pra ver quando quiser 🙈\n\n${chat.acesso}`);
+          chat.ultimaRespostaBot = agora().getTime();
+          salvar();
+        } catch (e) { log.error('[sophia] falha ao mandar o acesso:', e.message); }
+      });
+      await avisarDono(`💰 VENDA do pack da Sophia pelo WhatsApp (${contato(jid, chat.nome)})`);
+    }
+    return pagos;
   }
 
   // quem parou de responder (maior de idade, sem link ainda) recebe o link uma vez, entre 9h e 23h
@@ -960,7 +1042,7 @@ function criarVendas(opcoes = {}) {
     let enviados = 0;
     for (const [jid, chat] of Object.entries(estado.chats)) {
       if (enviados >= 10) break;
-      if (!(chat.idade >= 18) || chat.linkEnviado || chat.pausado || chat.bloqueadoSempre) continue;
+      if (!(chat.idade >= 18) || chat.linkEnviado || chat.comprou || chat.pausado || chat.bloqueadoSempre) continue;
       if (pendentes.has(jid) || timers.has(jid) || !chat.ultimaRespostaBot) continue;
       const parado = t - chat.ultimaRespostaBot;
       if (parado < ofertaSumiuMs || parado > 3 * 24 * 3_600_000) continue;
@@ -998,7 +1080,7 @@ function criarVendas(opcoes = {}) {
   function elegivelRelembrete(jid, chat) {
     const t = agora().getTime();
     const semIdade = chat.idade === undefined || chat.idade === null;
-    if (!ehPrivado(jid) || !(chat.idade >= 18 || semIdade) || chat.bloqueadoSempre || chat.pausado || chat.parar) return false;
+    if (!ehPrivado(jid) || !(chat.idade >= 18 || semIdade) || chat.bloqueadoSempre || chat.pausado || chat.parar || chat.comprou) return false;
     if (semIdade && !(chat.historico || []).some((x) => x.role === 'user' && !String(x.content).startsWith('['))) return false; // só quem já falou com ela
     if (jid.endsWith('@s.whatsapp.net') && ignorar.has(soDigitos(jid.split('@')[0]))) return false;
     if (pendentes.has(jid) || timers.has(jid)) return false;
@@ -1027,7 +1109,7 @@ function criarVendas(opcoes = {}) {
         const adulto = chat.idade >= 18;
         const opcoesTexto = (adulto ? RELEMBRETES_SOPHIA : RETOMADAS_SEM_IDADE).filter((x) => x !== chat.ultimoTextoRelembrete);
         const frase = opcoesTexto[Math.floor(aleatorio() * opcoesTexto.length)];
-        const texto = adulto ? `${frase}\n\n${linkSophia}` : frase;
+        const texto = adulto ? `${frase}\n\n${CHAMADA_PIX}` : frase;
         chat.ultimoRelembrete = agora().getTime();
         chat.ultimoTextoRelembrete = frase;
         chat.relembretesSemResposta = (chat.relembretesSemResposta || 0) + 1;
@@ -1038,7 +1120,7 @@ function criarVendas(opcoes = {}) {
           await enviar(sock, jid, texto);
           chat.ultimaRespostaBot = agora().getTime();
           saiu = true;
-          log.log(`[sophia] ${adulto ? 'lembrete do link enviado' : 'lembrete sem link (idade desconhecida) enviado'}: ${jid.split('@')[0]}`);
+          log.log(`[sophia] ${adulto ? 'lembrete do pack enviado' : 'lembrete sem oferta (idade desconhecida) enviado'}: ${jid.split('@')[0]}`);
         } catch (e) {
           log.error('[sophia] falha no lembrete:', e.message);
         }
@@ -1053,6 +1135,8 @@ function criarVendas(opcoes = {}) {
     if (ativo && sophia) {
       const o = setInterval(() => verificarOfertaSophia().catch((e) => log.error('[sophia] oferta:', e.message)), 10 * 60_000);
       if (o.unref) o.unref();
+      const p = setInterval(() => verificarPixSophia().catch((e) => log.error('[sophia] pix:', e.message)), 20_000);
+      if (p.unref) p.unref();
       if (relembreteOn) {
         const r = setInterval(() => verificarRelembrete().catch((e) => log.error('[sophia] lembrete:', e.message)), 60_000);
         if (r.unref) r.unref();
@@ -1069,7 +1153,7 @@ function criarVendas(opcoes = {}) {
     return t;
   }
 
-  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, verificarRelembrete, iniciarLembretes, _estado: () => estado };
+  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, verificarRelembrete, verificarPixSophia, enviarPixSophia, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };

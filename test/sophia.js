@@ -16,7 +16,8 @@ const esperar = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, bloqueado = null } = {}) {
   const relogio = { t: inicio ? new Date(inicio).getTime() : null };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendas-'));
-  const chamadas = { claude: [], groq: [], gemini: [], telegram: [] };
+  const chamadas = { claude: [], groq: [], gemini: [], telegram: [], site: [] };
+  const siteEstado = { pago: false };
   const fila = respostas.slice();
   const fetch = async (url, opts) => {
     if (url.includes('generativelanguage.googleapis.com')) {
@@ -35,6 +36,14 @@ function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, 
     if (url.includes('groq.com')) {
       chamadas.groq.push(opts);
       return { ok: true, status: 200, json: async () => ({ text: 'quero um vídeo do meu filho brincando' }) };
+    }
+    if (url.includes('/api/pix')) {
+      chamadas.site.push({ url, opts });
+      return { ok: true, status: 200, json: async () => ({ id: 'pix1', code: '00020101PIXCODE' }) };
+    }
+    if (url.includes('/api/status/')) {
+      chamadas.site.push({ url, opts });
+      return { ok: true, status: 200, json: async () => (siteEstado.pago ? { paid: true, link: 'https://drive.example/pack' } : { paid: false }) };
     }
     if (url.includes('api.telegram.org')) {
       chamadas.telegram.push(JSON.parse(opts.body));
@@ -60,7 +69,7 @@ function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, 
     env: { VENDAS_ATIVO: 'sim', ANTHROPIC_API_KEY: 'k', GROQ_API_KEY: 'g', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', VENDAS_ESPERA_MS: '0', VENDAS_PERSONA: 'sophia', ...env },
   });
   const horas = (h) => { relogio.t += h * 3_600_000; };
-  return { v, sock, chamadas, enviadas, dir, horas };
+  return { v, sock, chamadas, enviadas, dir, horas, siteEstado };
 }
 const JID = '5511999990000@s.whatsapp.net';
 const msgTexto = (texto, extra = {}) => ({ key: { remoteJid: JID, id: 'M' + Math.random(), fromMe: false }, message: { conversation: texto }, pushName: 'Cliente', ...extra });
@@ -70,6 +79,7 @@ const msgDono = (texto) => ({ key: { remoteJid: JID, id: 'D' + Math.random(), fr
 
 
 const LINK = 'https://site-sophia-production.up.railway.app';
+const OFERTA = /quer ver|quer que eu te mostre|"quero"/;
 const ultimoSistema = (chamadas) => chamadas.claude[chamadas.claude.length - 1].system;
 const textos = (enviadas) => enviadas.map((e) => e.texto);
 
@@ -83,7 +93,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.ok(p.includes(LINK));
     assert.ok(p.includes('R$ 15,99'));
     assert.ok(p.includes('AINDA NÃO SABE a idade'));
-    assert.ok(montarPromptSophia({ agora: 'x', idade: 30, linkEnviado: true }).includes('JÁ mandou o link'));
+    assert.ok(montarPromptSophia({ agora: 'x', idade: 30, linkEnviado: true }).includes('JÁ ofereceu'));
     assert.ok(!/por enquanto é só conversa/.test(p));
   });
 
@@ -116,7 +126,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.ok(v._estado().chats[JID].linkEnviado);
     await v.receber(sock, msgTexto('legal'));
     await esperar();
-    assert.ok(ultimoSistema(chamadas).includes('JÁ mandou o link'));
+    assert.ok(ultimoSistema(chamadas).includes('JÁ ofereceu'));
   });
   await teste('menor de idade: despedida fixa e nunca mais responde (nem com /ia)', async () => {
     const { v, sock, chamadas, enviadas } = montar({ respostas: ['aaa legal bebê 😊 tenho um pack\n[[IDADE|15]]', 'oi'] });
@@ -177,13 +187,13 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await v.receber(sock, msgTexto('oi')); await esperar();
     await v.receber(sock, msgTexto('tenho 30')); await esperar();
     await v.receber(sock, msgTexto('trabalho com moto')); await esperar();
-    assert.ok(!textos(enviadas).includes(LINK)); // ainda cedo
+    assert.ok(!textos(enviadas).some((t) => OFERTA.test(t))); // ainda cedo
     await v.receber(sock, msgTexto('faz frio aí?')); await esperar();
-    assert.ok(textos(enviadas).includes(LINK));
-    assert.ok(textos(enviadas).some((t) => t.includes('surpresinha') || t.includes('coisinhas')));
+    assert.ok(textos(enviadas).some((t) => OFERTA.test(t)));
+    assert.ok(!textos(enviadas).some((t) => t.includes(LINK))); // pergunta, sem link
     const n = enviadas.length;
     await v.receber(sock, msgTexto('legal')); await esperar();
-    assert.strictEqual(textos(enviadas).filter((t) => t === LINK).length, 1); // só uma vez
+    assert.strictEqual(textos(enviadas).filter((t) => OFERTA.test(t)).length, 1); // só uma vez
     assert.ok(enviadas.length > n);
   });
   await teste('maior que parou de responder: depois de 40 min recebe o link uma vez (entre 9h e 23h)', async () => {
@@ -193,7 +203,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.strictEqual(await v.verificarOfertaSophia(), 0); // ainda cedo
     horas(0.25);
     assert.strictEqual(await v.verificarOfertaSophia(), 1);
-    assert.ok(textos(enviadas).includes(LINK));
+    assert.ok(textos(enviadas).some((t) => OFERTA.test(t)));
     horas(3);
     assert.strictEqual(await v.verificarOfertaSophia(), 0); // nunca de novo
   });
@@ -260,7 +270,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     const manha = minutos.filter((m) => m >= 480 && m <= 690).length, tarde = minutos.filter((m) => m >= 780 && m <= 1050).length, noite = minutos.filter((m) => m >= 1140 && m <= 1380).length;
     assert.ok(manha >= 2 && manha <= 3 && tarde >= 3 && tarde <= 4 && noite >= 4 && noite <= 5, `${manha}/${tarde}/${noite}`);
     assert.ok(minutos.some((m) => m % 5 !== 0), 'horários quebrados');
-    const comLink = enviadas.filter((e) => e.texto.includes(LINK));
+    const comLink = enviadas.filter((e) => OFERTA.test(e.texto));
     assert.strictEqual(comLink.length, minutos.length);
     assert.strictEqual(new Set(comLink.map((e) => e.jid)).size, comLink.length);
   });
@@ -274,7 +284,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     e.chats['5545880000003@s.whatsapp.net'] = { historico: [], ultimaRespostaBot: 1 }; // idade desconhecida e nunca falou
     for (let d = 0; d < 5; d++) await rodarDia(v, horas);
     assert.deepStrictEqual([...new Set(enviadas.map((x) => x.jid))], ['5545990000000@s.whatsapp.net']);
-    assert.strictEqual(enviadas.filter((x) => x.texto.includes(LINK)).length, 3); // ignorou 3 seguidos: para
+    assert.strictEqual(enviadas.filter((x) => OFERTA.test(x.texto)).length, 3); // ignorou 3 seguidos: para
   });
 
   await teste('lembrete: quem responde volta a receber; quem está conversando agora não é interrompido', async () => {
@@ -290,7 +300,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     horas(1); for (let m = 0; m < 60; m++) { await v.verificarRelembrete(); horas(1 / 60); } // conversa de 1h atrás
     assert.strictEqual(enviadas.length, antes);
     await rodarDia(v, horas);
-    assert.ok(enviadas.slice(antes).some((x) => x.texto.includes(LINK)));
+    assert.ok(enviadas.slice(antes).some((x) => OFERTA.test(x.texto)));
   });
 
   await teste('lembrete: quem nunca disse a idade recebe só um "oi sumido", sem link e sem flerte', async () => {
@@ -298,7 +308,7 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     v._estado().chats['5545770000001@s.whatsapp.net'] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], ultimaRespostaBot: 1 };
     await rodarDia(v, horas);
     assert.strictEqual(enviadas.length, 1);
-    assert.ok(!enviadas[0].texto.includes(LINK) && !/bebê/.test(enviadas[0].texto));
+    assert.ok(!enviadas[0].texto.includes(LINK) && !OFERTA.test(enviadas[0].texto) && !/bebê/.test(enviadas[0].texto));
     assert.notStrictEqual(v._estado().chats['5545770000001@s.whatsapp.net'].linkEnviado, true);
   });
 
@@ -311,6 +321,37 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.strictEqual(enviadas.length, 0);
     jogando = false;
     assert.strictEqual(await v.verificarOfertaSophia(), 1);
+  });
+
+  console.log('Pix na conversa');
+  await teste('pix: quem diz que quer recebe o código na conversa e, quando cai, o acesso chega sozinho', async () => {
+    const { v, sock, enviadas, chamadas, siteEstado } = montar({ respostas: ['que legal\n[[IDADE|28]]', 'aaa vou te mandar 🙈 é R$ 9,90 no pix\n[[PIX]]', 'kkk'], env: { SOPHIA_BOT_TOKEN: 'tok' } });
+    await v.receber(sock, msgTexto('tenho 28')); await esperar();
+    await v.receber(sock, msgTexto('quero')); await esperar();
+    assert.ok(textos(enviadas).includes('00020101PIXCODE')); // o código sai sozinho numa mensagem
+    assert.ok(!textos(enviadas).some((t) => t.includes('[[')));
+    assert.strictEqual(chamadas.site[0].opts.headers['x-bot-token'], 'tok');
+    assert.strictEqual(await v.verificarPixSophia(), 0);
+    siteEstado.pago = true;
+    assert.strictEqual(await v.verificarPixSophia(), 1);
+    await esperar();
+    assert.ok(textos(enviadas).some((t) => t.includes('https://drive.example/pack')));
+    assert.ok(v._estado().chats[JID].comprou);
+    assert.strictEqual(await v.verificarPixSophia(), 0); // não manda o acesso duas vezes
+    await v.receber(sock, msgTexto('valeu')); await esperar();
+    assert.ok(ultimoSistema(chamadas).includes('JÁ COMPROU'));
+  });
+  await teste('pix: quem não disse a idade ou é menor nunca recebe pix', async () => {
+    const { v, sock, enviadas, chamadas } = montar({ respostas: ['ok\n[[PIX]]'] });
+    await v.receber(sock, msgTexto('quero')); await esperar();
+    assert.strictEqual(chamadas.site.length, 0);
+    assert.ok(!textos(enviadas).includes('00020101PIXCODE'));
+  });
+  await teste('pix: quem já comprou não recebe mais lembrete', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }], idade: 25, ultimaRespostaBot: 1, comprou: true };
+    await rodarDia(v, horas);
+    assert.strictEqual(enviadas.length, 0);
   });
 
   console.log(`\n${ok} testes da sophia ok`);
