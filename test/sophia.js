@@ -365,6 +365,21 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     horas(0.1); await v.verificarPixSophia(); await esperar();
     assert.strictEqual(enviadas.length, m); // só uma vez
   });
+  await teste('pix: o código venceu sem pagar: ela avisa e manda outro (uma vez); pagar o antigo também libera', async () => {
+    const { v, sock, enviadas, horas, chamadas, siteEstado } = montar({ respostas: ['legal\n[[IDADE|30]]', 'aaa vou te mandar 🙈\n[[PIX]]'], inicio: '2026-12-22T15:00:00Z' });
+    await v.receber(sock, msgTexto('tenho 30')); await esperar();
+    await v.receber(sock, msgTexto('quero')); await esperar();
+    const pixAntes = chamadas.site.filter((c) => c.url.includes('/api/pix')).length;
+    horas(0.9); await v.verificarPixSophia(); await esperar(); // 54 min: venceu (validade padrão 50 min)
+    assert.ok(textos(enviadas).some((t) => t.includes('venceu')));
+    assert.strictEqual(chamadas.site.filter((c) => c.url.includes('/api/pix')).length, pixAntes + 1);
+    assert.strictEqual(textos(enviadas).filter((t) => t === '00020101PIXCODE').length, 2);
+    horas(1); await v.verificarPixSophia(); await esperar();
+    assert.strictEqual(textos(enviadas).filter((t) => t.includes('venceu')).length, 1); // só renova uma vez
+    assert.ok(v._estado().chats[JID].pixAntigos.length === 1);
+    siteEstado.pago = true;
+    assert.strictEqual(await v.verificarPixSophia(), 1);
+  });
   await teste('pix: se a pessoa falou depois do pix, não cutuca', async () => {
     const { v, sock, enviadas, horas } = montar({ respostas: ['legal\n[[IDADE|30]]', 'aaa vou te mandar 🙈\n[[PIX]]', 'tá bom bebê'], inicio: '2026-12-22T15:00:00Z' });
     await v.receber(sock, msgTexto('tenho 30')); await esperar();

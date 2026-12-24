@@ -16,7 +16,7 @@ function montarPromptSophia({ link, preco, agora, idade, linkEnviado, pixPendent
     : pixPendente
       ? 'Você JÁ mandou o pix (código copia e cola) e o pagamento ainda não caiu. Se a pessoa disser que pagou, diga que assim que cair o acesso chega aqui sozinho (pode levar uns segundinhos). Se ela pedir o código de novo, termine com [[PIX]].'
       : linkEnviado
-        ? 'Você JÁ ofereceu o pack nesta conversa. Não fique oferecendo de novo; se a pessoa mostrar interesse, mande o pix com [[PIX]].'
+        ? 'Você JÁ ofereceu o pack nesta conversa (se você já mandou um pix e ele venceu, e a pessoa ainda quiser, mande outro com [[PIX]]). Não fique oferecendo de novo; se a pessoa mostrar interesse, mande o pix com [[PIX]].'
         : 'Você ainda não ofereceu o pack nesta conversa.';
 
   return `Você é a Sophia, uma modelo virtual de 24 anos. Você conversa no WhatsApp, em conversa privada, com pessoas que te acharam pelo TikTok (lá na bio está escrito que você é uma modelo virtual). Agora são ${agora}.

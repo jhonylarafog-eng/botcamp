@@ -69,6 +69,7 @@ const OFERTAS_SOPHIA = [
   'ei, tenho umas coisinhas que acho que vc vai curtir 🙈 quer que eu te mostre?',
   'bebê, separei um pack com umas fotos e vídeos meus 💗 quer ver?',
 ];
+const AVISO_PIX_VENCEU = 'ei, o código do pix que eu te mandei venceu 🥺 vou te mandar outro rapidinho, tá?';
 // pix mandado, nada pago e a pessoa sumiu: uma cutucada só
 const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 aí dentro tem muito conteúdo que eu garanto que vc vai amar 🙈 compra aí e depois me conta qual foi sua favorita... vou querer saber tudo 😏';
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
@@ -188,6 +189,7 @@ function criarVendas(opcoes = {}) {
   const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
   const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
   const cutucadaMs = Number(env.SOPHIA_CUTUCADA_MIN || 15) * 60_000;
+  const renovacoesMax = Number(env.SOPHIA_PIX_RENOVACOES || 1); // quantas vezes ela manda um código novo sozinha quando o antigo vence
   let fotoPrevia; // carregada na primeira vez; null = sem foto
   function obterFotoPrevia() {
     if (fotoPrevia !== undefined) return fotoPrevia;
@@ -993,8 +995,9 @@ function criarVendas(opcoes = {}) {
   // ---------- Sophia: pix direto na conversa ----------
   // Gera o pix pelo site (LynxPay), manda o código copia e cola e, quando o pagamento cai, manda o acesso sozinha.
   const qrs = new Map(); // QR code de cada pix (só em memória)
+  const fimDoPix = (pix) => pix.expira || (pix.em + pixValidadeMs);
   function pixPendente(chat) {
-    return !!(chat.pix && !chat.pix.pago && agora().getTime() - chat.pix.em < pixValidadeMs);
+    return !!(chat.pix && !chat.pix.pago && agora().getTime() < fimDoPix(chat.pix) - 60_000);
   }
 
   async function chamarSite(caminho, init = {}) {
@@ -1006,16 +1009,21 @@ function criarVendas(opcoes = {}) {
     return { ok: res.ok, status: res.status, corpo };
   }
 
-  async function enviarPixSophia(sock, jid, chat) {
+  async function enviarPixSophia(sock, jid, chat, { renovar = false } = {}) {
     try {
       if (chat.comprou && chat.acesso) {
         await enviar(sock, jid, `vc já tem meu pack bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
         return true;
       }
-      if (!pixPendente(chat)) {
+      if (renovar || !pixPendente(chat)) {
         const r = await chamarSite('/api/pix', { method: 'POST', body: JSON.stringify({ name: (chat.nome || 'whatsapp').slice(0, 60), adult: true }) });
         if (!r.ok || !r.corpo.id || !r.corpo.code) throw new Error(`site respondeu ${r.status}: ${JSON.stringify(r.corpo).slice(0, 200)}`);
-        chat.pix = { id: String(r.corpo.id), code: String(r.corpo.code), em: agora().getTime() };
+        // o pix antigo continua sendo conferido por um tempo (vai que a pessoa paga o antigo)
+        if (chat.pix && !chat.pix.pago) chat.pixAntigos = [...(chat.pixAntigos || []), { id: chat.pix.id, em: chat.pix.em }].slice(-3);
+        const exp = Date.parse(r.corpo.expiresAt || '');
+        const em = agora().getTime();
+        chat.pix = { id: String(r.corpo.id), code: String(r.corpo.code), em, expira: Number.isFinite(exp) && exp > em ? exp : em + pixValidadeMs,
+          renovacoes: renovar ? (chat.pix?.renovacoes || 0) + 1 : 0 };
         qrs.set(chat.pix.id, String(r.corpo.qr || ''));
       }
       anotar(chat, 'assistant', '[pix copia e cola enviado]');
@@ -1052,11 +1060,33 @@ function criarVendas(opcoes = {}) {
       if (agora().getTime() - chat.pix.em > 3 * 3_600_000) continue; // pix velho: não fica perguntando pra sempre
       let r;
       try { r = await chamarSite(`/api/status/${encodeURIComponent(chat.pix.id)}`); } catch (e) { continue; }
+      if (!(r.ok && r.corpo.paid)) {
+        // pagou um código anterior (antes de ela mandar o novo)?
+        for (const ant of chat.pixAntigos || []) {
+          if (agora().getTime() - ant.em > 3 * 3_600_000) continue;
+          try { const ra = await chamarSite(`/api/status/${encodeURIComponent(ant.id)}`); if (ra.ok && ra.corpo.paid) { r = ra; break; } } catch (e) { /* segue */ }
+        }
+      }
       if (!r.ok || !r.corpo.paid) {
-        // 15 min sem pagar e sem falar nada depois do pix: uma cutucada (uma vez por pix, das 9h às 23h)
+        // o código venceu (ou está pra vencer), ninguém pagou: ela avisa e manda outro, uma vez só
         const h = horaSP();
+        if (agora().getTime() >= fimDoPix(chat.pix) - 2 * 60_000 && !chat.pix.renovado && (chat.pix.renovacoes || 0) < renovacoesMax
+          && h >= 9 && h < 23 && !chat.pausado && !chat.bloqueadoSempre && !(await bloqueado(jid))) {
+          chat.pix.renovado = true;
+          anotar(chat, 'assistant', AVISO_PIX_VENCEU);
+          salvar();
+          await naFila(jid, async () => {
+            try {
+              await enviar(sock, jid, AVISO_PIX_VENCEU);
+              await enviarPixSophia(sock, jid, chat, { renovar: true });
+              log.log(`[sophia] pix venceu, mandei outro: ${jid.split('@')[0]}`);
+            } catch (e) { log.error('[sophia] falha ao renovar o pix:', e.message); }
+          });
+          continue;
+        }
+        // 15 min sem pagar e sem falar nada depois do pix: uma cutucada (uma vez por pix, das 9h às 23h)
         const parado = agora().getTime() - chat.pix.em;
-        if (!chat.pix.cutucou && parado >= cutucadaMs && parado < pixValidadeMs && (chat.ultimaMsgCliente || 0) <= chat.pix.em
+        if (!chat.pix.cutucou && parado >= cutucadaMs && agora().getTime() < fimDoPix(chat.pix) - 5 * 60_000 && (chat.ultimaMsgCliente || 0) <= chat.pix.em
           && h >= 9 && h < 23 && !chat.pausado && !chat.bloqueadoSempre && !(await bloqueado(jid))) {
           chat.pix.cutucou = true;
           anotar(chat, 'assistant', CUTUCADA_PIX);
