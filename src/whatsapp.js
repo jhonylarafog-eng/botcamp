@@ -16,6 +16,7 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const pino = require('pino');
+require('./patch_baileys'); // antes do Baileys: conserta a fila de mensagens que travava
 const baileys = require('@whiskeysockets/baileys');
 
 const makeWASocket = baileys.default || baileys.makeWASocket;
