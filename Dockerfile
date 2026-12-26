@@ -11,4 +11,4 @@ COPY src ./src
 
 ENV NODE_ENV=production
 ENV DATA_DIR=/data
-CMD ["node", "src/sophia.js"]
+CMD ["node", "src/whatsapp.js"]
