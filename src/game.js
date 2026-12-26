@@ -29,7 +29,7 @@ Quem foi removido do time pode *voltar digitando o nome do time* (o mesmo ou out
 (admin) /completar — preenche as vagas que faltam (ex.: camp de 3 times com 1 faltando) com pessoas do grupo *sem histórico de partidas e que nunca falaram no grupo*, sorteadas, e já começa
 (admin) /preencherboot N nome do time — o bot escreve /at @fulano nome do time no grupo, pra N pessoas sem histórico, fecha o grupo e preenche o time que falta no *outro bot* (libere depois com /abrir)
 (admin) /embaralhar — mistura os jogadores entre os times (qualquer modo, antes dos jogos começarem)
-(admin) /comecar — começa só com os times completos
+(admin) /comecar ou /fechar time — começa só com os times completos (os com vaga ficam de fora, sem derrota)
 (admin) /cancelar — cancela o campeonato
 
 *Moderação*
@@ -307,7 +307,9 @@ class Bot {
       case 'embaralhar': return this.embaralharTimes(ctx, camp);
       case 'roubargrupo': // brincadeira: não muda nada no grupo, só manda a mensagem
         return say(`🏴‍☠️ O grupo foi roubado, e agora é do ${tag(msg.senderId)}!`, [msg.senderId]);
+      case 'fechartime': case 'fechartimes': return this.fecharTime(ctx, camp);
       case 'fechar': case 'fechargrupo': case 'abrir': { // admin: fecha o grupo (só admin fala) ou abre de novo; o bot precisa ser admin
+        if (cmd === 'fechar' && /^times?$/.test(norma(args))) return this.fecharTime(ctx, camp); // /fechar time: o camp segue só com os times completos
         const dono = this.jogos.ehDono([msg.senderId, ...(msg.formasAutor || [])]);
         if (!msg.isAdmin && !(cmd === 'abrir' && dono)) return say('Só admin usa isso.'); // o dono sempre consegue abrir (mesmo rebaixado pelo /fechar @fulano)
         // o /fechar grupo eu e o /fechar @fulano (tirar o admin dos outros) foram removidos a pedido do dono (23/12/2026)
@@ -1490,10 +1492,30 @@ class Bot {
     this.comecarMataMata(ctx, camp);
   }
 
+  // /fechar time (admin): os times que ainda têm vaga ficam de fora (sem derrota) e o camp segue com os completos.
+  // Número ímpar de times: um passa direto (folga) e os outros jogam.
+  fecharTime(ctx, camp) {
+    const { say, msg } = ctx;
+    if (!camp || camp.status !== 'inscricoes') return say('Não tem campeonato com inscrições abertas pra fechar os times.');
+    if (!msg.isAdmin && !this.ehOrg(ctx, camp)) return say('Só admin usa isso.');
+    if (camp.aberto) return this.comecarAberto(ctx, camp);
+    if (camp.aleatorio) return this.comecarAleatorio(ctx, camp);
+    const completos = camp.clubes.filter((c) => c.jogadores.length >= camp.tamanho);
+    if (completos.length < 2) return say(`Precisa de pelo menos 2 times completos pra fechar (tem ${completos.length}).`);
+    const fora = camp.clubes.filter((c) => c.jogadores.length && c.jogadores.length < camp.tamanho);
+    const foraJog = fora.flatMap((c) => c.jogadores);
+    camp.clubes = completos;
+    camp.numClubes = completos.length;
+    let txt = `🔒 *Times fechados!* O camp segue com os ${completos.length} times completos: ${completos.map((c) => `*${c.nome}*`).join(', ')}.`;
+    if (fora.length) txt += `\n\n🚪 Ficaram de fora (não conta derrota): ${fora.map((c) => `*${c.nome}* (${c.jogadores.map(tag).join(' ')})`).join(', ')}.`;
+    say(txt, foraJog);
+    this.comecarMataMata(ctx, camp, true);
+  }
+
   // ---------- mata-mata ----------
-  comecarMataMata(ctx, camp) {
+  comecarMataMata(ctx, camp, semAviso = false) {
     camp.status = 'andamento';
-    ctx.say('⚽ *Todos os times preenchidos!* Montando os confrontos...');
+    if (!semAviso) ctx.say('⚽ *Todos os times preenchidos!* Montando os confrontos...');
     this.proximaRodada(ctx, camp, camp.clubes.map((c) => c.nome));
   }
 

@@ -196,6 +196,7 @@ Quando alguém novo entra no grupo, o bot manda a foto de perfil da pessoa (se e
 - **/adicionar @fulano nome do time** (admin): coloca a pessoa no time (também respondendo à mensagem dela; `/adicionar eu nome do time` pra você). Vale nas inscrições e com o camp rolando. Avisa se o time está cheio ou se a pessoa já está em outro time. Sem o nome do time, devolve a pessoa pro time de onde ela saiu. No camp aberto entra na lista de inscritos. `/adicionar @fulano 3 gols` continua somando estatísticas, como o `/add`.
 
 ### Desativar jogos (só o dono)
+- **/fechar time** (ou /fechartime, admin): durante as inscrições, os times que ainda têm vaga ficam de fora (não conta derrota) e o camp segue só com os completos; com número ímpar, um passa direto.
 - **/desativar cidade dorme**, **/desativar lugares** e **/desativar quiz**: só o dono do bot (número em `DONOS`, ou `PROTEGIDOS` se não houver `DONOS`) usa. O jogo fica desligado em todos os grupos, encerra o que estiver rolando e **continua desligado, inclusive depois de reiniciar**, até o dono usar **/ativar** (ex.: `/ativar cidade dorme`).
 - Enquanto estiver desativado pelo dono, o `/ligarjogo` dos admins não liga de volta.
 

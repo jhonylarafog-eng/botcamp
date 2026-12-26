@@ -980,7 +980,7 @@ async function processar(sock, m) {
   if (comando && /^\S{1}((des)?ativar\S*|ligarjogo|desligarjogo|fechar|abrir|(tirar)?manteradms?|(des)?bloquearfechar|bloqueadosfechar|(des)?ligarbot|(des)?ativarbot|boton|botoff)(\s|$)/i.test(semAcento)) {
     formasAutor = await participanteDe(sock, chatId, senderId);
     // quem o dono bloqueou (FECHAR_BLOQUEADOS ou /bloquearfechar) não usa o /fechar nem o /abrir, mesmo sendo admin
-    if (/^\S{1}(fechar|abrir)(\s|$)/i.test(semAcento) && await bloqueadoFechar(sock, formasAutor)) {
+    if (/^\S{1}(fechar|abrir)(\s|$)/i.test(semAcento) && !/^\S{1}fechar\s+times?\s*$/i.test(semAcento) && await bloqueadoFechar(sock, formasAutor)) {
       lembrarEnviado(await sock.sendMessage(chatId, { text: '🚫 Você não tem permissão pra usar esse comando.' }, { quoted: m }));
       return;
     }
