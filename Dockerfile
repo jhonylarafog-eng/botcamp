@@ -1,7 +1,7 @@
 FROM node:22-slim
 
 # git é necessário porque uma dependência do Baileys vem direto do GitHub
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -13,13 +13,14 @@ async function teste(nome, fn) {
 const esperar = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- ambiente simulado ----------
-function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, bloqueado = null } = {}) {
+function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, bloqueado = null, extra = {}, fetchExtra = null } = {}) {
   const relogio = { t: inicio ? new Date(inicio).getTime() : null };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendas-'));
   const chamadas = { claude: [], groq: [], gemini: [], telegram: [], site: [] };
   const siteEstado = { pago: false };
   const fila = respostas.slice();
   const fetch = async (url, opts) => {
+    if (fetchExtra) { const rr = await fetchExtra(url, opts); if (rr) return rr; }
     if (url.includes('generativelanguage.googleapis.com')) {
       const corpo = JSON.parse(opts.body);
       chamadas.gemini.push({ url, chave: opts.headers['x-goog-api-key'], corpo });
@@ -67,6 +68,7 @@ function montar({ respostas = [], env = {}, falhaClaude = false, inicio = null, 
     gerarId: () => 'ID' + (++n),
     baixar: async () => Buffer.from('arquivo-falso'),
     env: { VENDAS_ATIVO: 'sim', ANTHROPIC_API_KEY: 'k', GROQ_API_KEY: 'g', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', VENDAS_ESPERA_MS: '0', VENDAS_PERSONA: 'sophia', ...env },
+    ...extra,
   });
   const horas = (h) => { relogio.t += h * 3_600_000; };
   return { v, sock, chamadas, enviadas, dir, horas, siteEstado };
@@ -415,6 +417,43 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     assert.strictEqual(fotos[0].legenda, 'vem me descobrir mais, amor ❤️');
     assert.ok(fotos[0].bytes > 10000);
     assert.ok(v._estado().chats[JID].historico.some((h) => h.content.includes('foto sua de prévia')));
+  });
+
+  console.log('Áudio e fotos');
+  await teste('áudio: [[AUDIO]] vira áudio de voz (ptt), sem emoji nem kkk na fala', async () => {
+    let falado = null;
+    const { v, sock, enviadas } = montar({
+      respostas: ['oii amor, tudo bem? kkk 😊\n[[AUDIO]]'],
+      env: { ELEVENLABS_API_KEY: 'el', SOPHIA_VOZ_ID: 'voz1' },
+      extra: { converterAudio: async (b) => Buffer.concat([Buffer.from('OGG'), b]) },
+      fetchExtra: async (url, o) => { if (url.includes('elevenlabs.io')) { falado = JSON.parse(o.body).text; return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }; } },
+    });
+    const audios = [];
+    const envia = sock.sendMessage;
+    sock.sendMessage = async (jid, c, op) => { if (c.audio) audios.push(c); return envia(jid, c, op); };
+    await v.receber(sock, msgTexto('oi')); await esperar();
+    assert.strictEqual(audios.length, 1);
+    assert.strictEqual(audios[0].ptt, true);
+    assert.ok(audios[0].mimetype.startsWith('audio/ogg'));
+    assert.strictEqual(falado, 'oii amor, tudo bem? haha');
+    assert.ok(!textos(enviadas).some((t) => t && t.includes('[[')));
+  });
+  await teste('áudio: sem chave do ElevenLabs a resposta vai em texto', async () => {
+    const { v, sock, enviadas } = montar({ respostas: ['oii amor, tudo bem?\n[[AUDIO]]'] });
+    await v.receber(sock, msgTexto('oi')); await esperar();
+    assert.ok(textos(enviadas).includes('oii amor, tudo bem?'));
+  });
+  await teste('fotos: cada pessoa recebe uma foto que ainda não viu', async () => {
+    const fotosTeste = [{ nome: 'a.jpg', buf: Buffer.alloc(20000, 1) }, { nome: 'b.jpg', buf: Buffer.alloc(20000, 2) }];
+    const { v, sock, horas } = montar({ inicio: '2026-12-22T03:00:00Z', extra: { fotos: fotosTeste } });
+    const vistas = [];
+    const envia = sock.sendMessage;
+    sock.sendMessage = async (jid, c, op) => { if (c.image) vistas.push(c.image[0]); return envia(jid, c, op); };
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };
+    await rodarDia(v, horas); v._estado().chats[JID].relembretesSemResposta = 0;
+    await rodarDia(v, horas); v._estado().chats[JID].relembretesSemResposta = 0;
+    await rodarDia(v, horas);
+    assert.deepStrictEqual(vistas, [1, 2, 1]);
   });
 
   console.log(`\n${ok} testes da sophia ok`);

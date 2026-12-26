@@ -45,7 +45,7 @@ const API_GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_HISTORICO = 40;
 const MAX_IMAGEM_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_SEG = 300;
-const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO|IDADE|MENOR|PIX)(?:\|([\s\S]*?))?\]\]/g;
+const TAGS = /\[\[(PAGAMENTO|HUMANO|TESTE|ENCERRAR|ROBO|EXEMPLO|IDADE|MENOR|PIX|AUDIO)(?:\|([\s\S]*?))?\]\]/g;
 
 const PARAR = /\b(n[aã]o quero|n[aã]o tenho interesse|sem interesse|n[aã]o preciso|pare\b|para de (me )?(mandar|enviar|chamar)|me (tira|tire|remove|remova)|n[aã]o me (chame|mande|envie)|desisti|cancela)/i;
 
@@ -74,7 +74,7 @@ const AVISO_PIX_VENCEU = 'ei, o código do pix que eu te mandei venceu 🥺 vou 
 const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 aí dentro tem muito conteúdo que eu garanto que vc vai amar 🙈 compra aí e depois me conta qual foi sua favorita... vou querer saber tudo 😏';
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
 // foto de prévia que vai junto com a oferta e com o lembrete diário (só pra quem já disse que tem 18 ou mais)
-const FOTO_PREVIA = path.join(__dirname, 'sophia-previa.jpg');
+const PASTA_FOTOS = path.join(__dirname, 'fotos'); // todas as fotos de prévia (rodam: cada pessoa vê uma nova por vez)
 const LEGENDA_PREVIA = 'vem me descobrir mais, amor ❤️';
 // lembrete diário com o link (pedido do dono): manhã, tarde e noite, em horários quebrados
 const RELEMBRETES_SOPHIA = [
@@ -190,26 +190,98 @@ function criarVendas(opcoes = {}) {
   const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
   const cutucadaMs = Number(env.SOPHIA_CUTUCADA_MIN || 15) * 60_000;
   const renovacoesMax = Number(env.SOPHIA_PIX_RENOVACOES || 1); // quantas vezes ela manda um código novo sozinha quando o antigo vence
-  let fotoPrevia; // carregada na primeira vez; null = sem foto
-  function obterFotoPrevia() {
-    if (fotoPrevia !== undefined) return fotoPrevia;
-    if (String(env.SOPHIA_FOTO || '').toLowerCase() === 'nao') return (fotoPrevia = null);
-    try { fotoPrevia = opcoes.fotoPrevia || fs.readFileSync(env.SOPHIA_FOTO || FOTO_PREVIA); } catch (e) { fotoPrevia = null; }
-    return fotoPrevia;
+  let fotos; // [{ nome, buf }] carregadas na primeira vez
+  function listaFotos() {
+    if (fotos) return fotos;
+    if (String(env.SOPHIA_FOTO || '').toLowerCase() === 'nao') return (fotos = []);
+    if (opcoes.fotos) return (fotos = opcoes.fotos);
+    try {
+      const pasta = env.SOPHIA_FOTOS || PASTA_FOTOS;
+      fotos = fs.readdirSync(pasta).filter((n) => /\.(jpe?g|png)$/i.test(n)).sort().map((nome) => ({ nome, buf: fs.readFileSync(path.join(pasta, nome)) }));
+    } catch (e) { fotos = []; }
+    return fotos;
+  }
+  const obterFotoPrevia = () => listaFotos().length > 0;
+  // a próxima foto que essa pessoa ainda não viu (se já viu todas, a que viu há mais tempo)
+  function escolherFoto(chat) {
+    const lista = listaFotos();
+    if (!lista.length) return null;
+    const vistas = chat.fotosVistas || [];
+    return lista.find((f) => !vistas.includes(f.nome)) || lista.find((f) => f.nome === vistas[0]) || lista[0];
   }
   // manda a foto de prévia com a legenda; sem foto, manda só a legenda
   async function enviarPrevia(sock, jid) {
-    const foto = obterFotoPrevia();
-    if (!foto) return enviar(sock, jid, legendaPrevia);
     const chat = chatDe(jid);
+    const foto = escolherFoto(chat);
+    if (!foto) return enviar(sock, jid, legendaPrevia);
     try { await sock.sendPresenceUpdate('composing', jid); } catch (e) { /* ok */ }
     await dormir(1500);
     const id = gerarId();
     lembrarId(id);
     chat.ultimoEnvio = agora().getTime();
-    const res = await sock.sendMessage(jid, { image: foto, caption: legendaPrevia, mimetype: 'image/jpeg' }, { messageId: id });
+    const res = await sock.sendMessage(jid, { image: foto.buf, caption: legendaPrevia, mimetype: /png$/i.test(foto.nome) ? 'image/png' : 'image/jpeg' }, { messageId: id });
+    if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
+    chat.fotosVistas = [...(chat.fotosVistas || []).filter((n) => n !== foto.nome), foto.nome];
+    chat.ultimoEnvio = agora().getTime();
+  }
+
+  // ---------- Sophia: áudio com a voz dela (ElevenLabs), como se ela tivesse gravado ----------
+  const vozId = String(env.SOPHIA_VOZ_ID || '').trim();
+  const vozOn = sophia && !!vozId && !!env.ELEVENLABS_API_KEY && String(env.SOPHIA_AUDIO || 'sim').toLowerCase() !== 'nao';
+  // texto de chat vira fala: sem emoji, abreviações por extenso, "kkk" vira risadinha
+  function paraFala(texto) {
+    return String(texto)
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '')
+      .replace(/\bk{3,}\b/gi, 'haha')
+      .replace(/\bvc\b/gi, 'você').replace(/\bvcs\b/gi, 'vocês').replace(/\btbm\b/gi, 'também').replace(/\bpq\b/gi, 'porque')
+      .replace(/\bq\b/gi, 'que').replace(/\bmt\b/gi, 'muito').replace(/\bmto\b/gi, 'muito').replace(/\bvdd\b/gi, 'verdade').replace(/\bblz\b/gi, 'beleza')
+      .replace(/\n\s*\n/g, '. ').replace(/\s+/g, ' ').trim();
+  }
+  function converterParaOpus(mp3) {
+    if (opcoes.converterAudio) return opcoes.converterAudio(mp3);
+    return new Promise((resolve, reject) => {
+      const { spawn } = require('child_process');
+      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '32k', '-application', 'voip', '-f', 'ogg', 'pipe:1']);
+      const saida = [];
+      let erro = '';
+      ff.stdout.on('data', (d) => saida.push(d));
+      ff.stderr.on('data', (d) => { erro += d; });
+      ff.on('error', reject);
+      ff.on('close', (cod) => (cod === 0 && saida.length ? resolve(Buffer.concat(saida)) : reject(new Error(`ffmpeg ${cod}: ${erro.slice(0, 200)}`))));
+      ff.stdin.on('error', () => {});
+      ff.stdin.end(mp3);
+    });
+  }
+  async function sintetizarVoz(texto) {
+    const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vozId)}?output_format=mp3_44100_128`, {
+      method: 'POST',
+      headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text: texto, model_id: env.SOPHIA_VOZ_MODELO || 'eleven_multilingual_v2',
+        voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } }),
+    });
+    if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${String(await res.text().catch(() => '')).slice(0, 200)}`);
+    return converterParaOpus(Buffer.from(await res.arrayBuffer()));
+  }
+  // manda como áudio gravado (ptt: aparece como áudio de voz, não encaminhado). Devolve false se não deu.
+  async function enviarAudio(sock, jid, texto) {
+    const fala = paraFala(texto);
+    if (!vozOn || !fala || fala.length > 400) return false;
+    let ogg;
+    try { ogg = await sintetizarVoz(fala); } catch (e) { log.error('[sophia] não consegui gerar o áudio:', e.message); return false; }
+    const chat = chatDe(jid);
+    const seg = Math.max(2, Math.min(30, Math.round(fala.length / 14)));
+    try { await sock.sendPresenceUpdate('recording', jid); } catch (e) { /* ok */ }
+    await dormir(Math.min(12000, seg * 900));
+    const id = gerarId();
+    lembrarId(id);
+    chat.ultimoEnvio = agora().getTime();
+    const res = await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: seg }, { messageId: id });
     if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
     chat.ultimoEnvio = agora().getTime();
+    try { await sock.sendPresenceUpdate('paused', jid); } catch (e) { /* ok */ }
+    log.log(`[sophia] áudio enviado: ${jid.split('@')[0]}`);
+    return true;
   }
   const ofertaApos = Number(env.SOPHIA_OFERTA_APOS || 3); // respostas depois de saber que é maior, sem link, até ela mandar sozinha
   const ofertaSumiuMs = Number(env.SOPHIA_OFERTA_SUMIU_MIN || 40) * 60_000; // pessoa parou de responder sem ter recebido o link
@@ -224,6 +296,13 @@ function criarVendas(opcoes = {}) {
   const provedor = String(env.VENDAS_PROVEDOR || (env.ANTHROPIC_API_KEY ? 'claude' : env.GEMINI_API_KEY ? 'gemini' : 'claude')).toLowerCase();
   const nomeChave = provedor === 'gemini' ? 'GEMINI_API_KEY' : 'ANTHROPIC_API_KEY';
   const esperaMs = env.VENDAS_ESPERA_MS !== undefined ? Number(env.VENDAS_ESPERA_MS) : 7000;
+  // a Sophia não responde sempre na hora, como uma pessoa: na maioria das vezes 10 a 40 s, às vezes 1 a 4 min
+  const humanoOn = String(env.SOPHIA_HUMANO || 'sim').toLowerCase() !== 'nao';
+  const esperaDaVez = () => {
+    if (!sophia || !humanoOn || esperaMs <= 0) return esperaMs;
+    const r = Math.random();
+    return r < 0.2 ? 60_000 + Math.floor(Math.random() * 180_000) : Math.max(esperaMs, 10_000 + Math.floor(Math.random() * 30_000));
+  };
   const limiteDia = Number(env.VENDAS_LIMITE_DIA || 400);
   const limiteChatDia = Number(env.VENDAS_LIMITE_CHAT_DIA || 80);
   const idadeMaxMs = Number(env.VENDAS_IDADE_MAX_MIN || 240) * 60_000;
@@ -368,6 +447,7 @@ function criarVendas(opcoes = {}) {
     pixPendente: !!extra.pixPendente,
     comprou: !!extra.comprou,
     acesso: extra.acesso,
+    audio: !!extra.audio,
   }) : (prospec ? P.montarPromptProspeccao : montarPrompt)({
     fase,
     perfil,
@@ -696,7 +776,7 @@ function criarVendas(opcoes = {}) {
       const itens = pendentes.get(jid) || [];
       pendentes.delete(jid);
       if (itens.length) naFila(jid, () => responder(sock, jid, itens));
-    }, esperaMs);
+    }, esperaDaVez());
     if (t.unref) t.unref();
     timers.set(jid, t);
   }
@@ -786,7 +866,7 @@ function criarVendas(opcoes = {}) {
     let resposta;
     try {
       resposta = await perguntarIA(mensagens, chat.fase, prospec ? (chat.perfil || P.buscarPerfil(contatos, [jid])) : null,
-        sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado, pixPendente: pixPendente(chat), comprou: chat.comprou, acesso: chat.acesso } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
+        sophia ? { idade: chat.idade, linkEnviado: chat.linkEnviado, pixPendente: pixPendente(chat), comprou: chat.comprou, acesso: chat.acesso, audio: vozOn } : prospec ? { saudacao: !!chat.saudacao, exemplos: exemplosLivres(chat) } : undefined);
     } catch (e) {
       log.error(`[vendas] ${provedor} falhou:`, String(e.message).slice(0, 160));
       // a Sophia não deixa a pessoa no vácuo: tenta de novo daqui a pouco (até 3 vezes) com o que já está no histórico
@@ -810,6 +890,7 @@ function criarVendas(opcoes = {}) {
     let { texto, acoes } = tirarMarcacoes(resposta);
     let menor = false;
     let querPix = false;
+    let querAudio = false;
     if (sophia) {
       for (const a of acoes) {
         if (a.tipo === 'IDADE') { const n = parseInt(a.motivo, 10); if (n > 0 && n < 120) chat.idade = n; }
@@ -822,7 +903,8 @@ function criarVendas(opcoes = {}) {
       }
       if (texto.includes(linkSophia)) chat.linkEnviado = true;
       querPix = !menor && chat.idade >= 18 && acoes.some((a) => a.tipo === 'PIX');
-      acoes = acoes.filter((a) => a.tipo !== 'IDADE' && a.tipo !== 'MENOR' && a.tipo !== 'PIX');
+      querAudio = !menor && acoes.some((a) => a.tipo === 'AUDIO');
+      acoes = acoes.filter((a) => a.tipo !== 'IDADE' && a.tipo !== 'MENOR' && a.tipo !== 'PIX' && a.tipo !== 'AUDIO');
       if (menor) acoes = [];
     }
     // robô da empresa: fala uma vez só (pedindo pra chamar o responsável) e depois fica quieto até aparecer uma pessoa
@@ -855,7 +937,8 @@ function criarVendas(opcoes = {}) {
       acoes = acoes.filter((a) => a.tipo !== 'EXEMPLO');
     } else if (texto) {
       try {
-        await enviar(sock, jid, texto);
+        const foiAudio = sophia && querAudio && !texto.includes(linkSophia) && await enviarAudio(sock, jid, texto);
+        if (!foiAudio) await enviar(sock, jid, texto);
         chat.ultimaRespostaBot = agora().getTime();
         salvar();
       } catch (e) { log.error('[vendas] falha ao enviar:', e.message); }
