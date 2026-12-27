@@ -1225,7 +1225,9 @@ function agendarReconexao() {
   if (reconectando) return;
   reconectando = true;
   falhasSeguidas += 1;
-  const espera = esperaReconexao(falhasSeguidas);
+  // sem sessão (esperando parear): tenta de novo logo, pra sempre ter um código de pareamento valendo na página
+  const pareando = !sockAtual?.authState?.creds?.registered;
+  const espera = pareando ? 5000 : esperaReconexao(falhasSeguidas);
   if (falhasSeguidas > 3) console.log(`Nova tentativa de conexão em ${Math.round(espera / 1000)}s (falha seguida nº ${falhasSeguidas})`);
   setTimeout(async () => {
     reconectando = false;
