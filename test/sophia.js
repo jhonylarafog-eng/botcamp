@@ -435,6 +435,20 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await v.receber(sock, msgTexto('kkk')); await esperar();
     assert.strictEqual(chamadas.claude.length, antesIA + 1); // depois volta a conversa normal
   });
+  await teste('foto: não respondeu a foto: 1h30 depois o preço + pix vão mesmo assim, sem cutucada nem código novo', async () => {
+    const { v, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z' });
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };
+    for (let m = 0; m < 24 * 60 && !v._estado().chats[JID].esperandoFoto; m++) { await v.verificarRelembrete(); horas(1 / 60); }
+    const hora = Number(new Date(v._estado().chats[JID].esperandoFoto - 3 * 3_600_000).toISOString().slice(11, 13));
+    if (hora >= 21) return; // foto caiu tarde da noite neste sorteio: sem tempo pra testar hoje
+    horas(1); assert.strictEqual(await v.verificarFotoSemResposta(), 0); // cedo
+    horas(0.6); assert.strictEqual(await v.verificarFotoSemResposta(), 1); await esperar();
+    assert.ok(textos(enviadas).includes('00020101PIXCODE'));
+    const n = enviadas.length;
+    horas(2); await v.verificarPixSophia(); await esperar();
+    assert.strictEqual(enviadas.length, n); // nada de cutucada nem código novo
+    assert.strictEqual(await v.verificarFotoSemResposta(), 0); // uma vez só
+  });
   await teste('foto: respondeu "não quero" à foto: não manda pix', async () => {
     const { v, sock, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z', respostas: ['tudo bem 😊'] });
     v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };

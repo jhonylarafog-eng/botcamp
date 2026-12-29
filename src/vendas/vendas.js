@@ -191,6 +191,7 @@ function criarVendas(opcoes = {}) {
   const siteSophia = String(env.SOPHIA_SITE || linkSophia).trim().replace(/\/+$/, '');
   const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
   const precoSophia = String(env.SOPHIA_PRECO || 'R$ 15,99').trim();
+  const fotoSemRespostaMs = Number(env.SOPHIA_PIX_SEM_RESPOSTA_MIN || 90) * 60_000; // não respondeu a foto: depois disso o pix vai mesmo assim
   const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
   const cutucadaMs = Number(env.SOPHIA_CUTUCADA_MIN || 15) * 60_000;
   const renovacoesMax = Number(env.SOPHIA_PIX_RENOVACOES || 1); // quantas vezes ela manda um código novo sozinha quando o antigo vence
@@ -1112,7 +1113,7 @@ function criarVendas(opcoes = {}) {
     return { ok: res.ok, status: res.status, corpo };
   }
 
-  async function enviarPixSophia(sock, jid, chat, { renovar = false, intro = null, fim = null } = {}) {
+  async function enviarPixSophia(sock, jid, chat, { renovar = false, intro = null, fim = null, semResposta = false } = {}) {
     try {
       if (chat.comprou && chat.acesso) {
         await enviar(sock, jid, `vc já tem minhas fotos e vídeos bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
@@ -1126,7 +1127,7 @@ function criarVendas(opcoes = {}) {
         const exp = Date.parse(r.corpo.expiresAt || '');
         const em = agora().getTime();
         chat.pix = { id: String(r.corpo.id), code: String(r.corpo.code), em, expira: Number.isFinite(exp) && exp > em ? exp : em + pixValidadeMs,
-          renovacoes: renovar ? (chat.pix?.renovacoes || 0) + 1 : 0 };
+          renovacoes: renovar ? (chat.pix?.renovacoes || 0) + 1 : 0, semResposta: renovar ? !!chat.pix?.semResposta : semResposta };
         qrs.set(chat.pix.id, String(r.corpo.qr || ''));
       }
       anotar(chat, 'assistant', '[pix copia e cola enviado]');
@@ -1175,7 +1176,7 @@ function criarVendas(opcoes = {}) {
       if (!r.ok || !r.corpo.paid) {
         // o código venceu (ou está pra vencer), ninguém pagou: ela avisa e manda outro, uma vez só
         const h = horaSP();
-        if (agora().getTime() >= fimDoPix(chat.pix) - 2 * 60_000 && !chat.pix.renovado && (chat.pix.renovacoes || 0) < renovacoesMax
+        if (!chat.pix.semResposta && agora().getTime() >= fimDoPix(chat.pix) - 2 * 60_000 && !chat.pix.renovado && (chat.pix.renovacoes || 0) < renovacoesMax
           && h >= 9 && h < 23 && !chat.pausado && !chat.bloqueadoSempre && !(await bloqueado(jid))) {
           chat.pix.renovado = true;
           anotar(chat, 'assistant', AVISO_PIX_VENCEU);
@@ -1191,7 +1192,7 @@ function criarVendas(opcoes = {}) {
         }
         // 15 min sem pagar e sem falar nada depois do pix: uma cutucada (uma vez por pix, das 9h às 23h)
         const parado = agora().getTime() - chat.pix.em;
-        if (!chat.pix.cutucou && parado >= cutucadaMs && agora().getTime() < fimDoPix(chat.pix) - 5 * 60_000 && (chat.ultimaMsgCliente || 0) <= chat.pix.em
+        if (!chat.pix.semResposta && !chat.pix.cutucou && parado >= cutucadaMs && agora().getTime() < fimDoPix(chat.pix) - 5 * 60_000 && (chat.ultimaMsgCliente || 0) <= chat.pix.em
           && h >= 9 && h < 23 && !chat.pausado && !chat.bloqueadoSempre && !(await bloqueado(jid))) {
           chat.pix.cutucou = true;
           anotar(chat, 'assistant', CUTUCADA_PIX);
@@ -1218,6 +1219,36 @@ function criarVendas(opcoes = {}) {
       await avisarDono(`💰 VENDA do pack da Sophia pelo WhatsApp (${contato(jid, chat.nome)})`);
     }
     return pagos;
+  }
+
+  // mandou a foto e a pessoa não respondeu: depois de um tempo o preço + pix vão do mesmo jeito (uma vez por foto, 9h–23h).
+  // Esse pix não tem cutucada nem código novo depois, pra não encher quem nem respondeu.
+  async function verificarFotoSemResposta() {
+    const sock = opcoes.obterSock && opcoes.obterSock();
+    if (!ativo || !sophia || !sock) return 0;
+    const h = horaSP();
+    if (h < 9 || h >= 23) return 0;
+    let n = 0;
+    for (const [jid, chat] of Object.entries(estado.chats)) {
+      if (!chat.esperandoFoto) continue;
+      const passou = agora().getTime() - chat.esperandoFoto;
+      if (passou < fotoSemRespostaMs) continue;
+      if (passou > 24 * 3_600_000) { chat.esperandoFoto = null; salvar(); continue; }
+      if (!(chat.idade >= 18) || chat.comprou || chat.parar || chat.pausado || chat.bloqueadoSempre || pixPendente(chat)) { chat.esperandoFoto = null; salvar(); continue; }
+      if ((chat.ultimaMsgCliente || 0) > chat.esperandoFoto) { chat.esperandoFoto = null; salvar(); continue; }
+      if (pendentes.has(jid) || timers.has(jid) || await bloqueado(jid)) continue;
+      chat.esperandoFoto = null;
+      anotar(chat, 'assistant', OFERTA_POS_FOTO(precoSophia));
+      salvar();
+      await naFila(jid, async () => {
+        try {
+          await enviarPixSophia(sock, jid, chat, { intro: OFERTA_POS_FOTO(precoSophia), fim: FIM_POS_FOTO, semResposta: true });
+          log.log(`[sophia] não respondeu a foto: pix enviado mesmo assim: ${jid.split('@')[0]}`);
+        } catch (e) { log.error('[sophia] falha no pix sem resposta:', e.message); }
+      });
+      n += 1;
+    }
+    return n;
   }
 
   // quem parou de responder (maior de idade, sem link ainda) recebe o link uma vez, entre 9h e 23h
@@ -1333,7 +1364,10 @@ function criarVendas(opcoes = {}) {
     if (ativo && sophia) {
       const o = setInterval(() => verificarOfertaSophia().catch((e) => log.error('[sophia] oferta:', e.message)), 10 * 60_000);
       if (o.unref) o.unref();
-      const p = setInterval(() => verificarPixSophia().catch((e) => log.error('[sophia] pix:', e.message)), 20_000);
+      const p = setInterval(() => {
+        verificarPixSophia().catch((e) => log.error('[sophia] pix:', e.message));
+        verificarFotoSemResposta().catch((e) => log.error('[sophia] foto sem resposta:', e.message));
+      }, 20_000);
       if (p.unref) p.unref();
       if (relembreteOn) {
         const r = setInterval(() => verificarRelembrete().catch((e) => log.error('[sophia] lembrete:', e.message)), 60_000);
@@ -1351,7 +1385,7 @@ function criarVendas(opcoes = {}) {
     return t;
   }
 
-  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, verificarRelembrete, verificarPixSophia, enviarPixSophia, iniciarLembretes, _estado: () => estado };
+  return { ativo, sophia, provedor, ehPrivado, receber, salvarAgora, verificarLembretes, verificarProspeccao, verificarOfertaSophia, verificarRelembrete, verificarPixSophia, enviarPixSophia, verificarFotoSemResposta, iniciarLembretes, _estado: () => estado };
 }
 
 module.exports = { criarVendas, classificar, tirarMarcacoes, dividir };
