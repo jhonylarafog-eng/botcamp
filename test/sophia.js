@@ -414,12 +414,34 @@ const textos = (enviadas) => enviadas.map((e) => e.texto);
     await rodarDia(v, horas);
     assert.strictEqual(fotos.length, 1);
     assert.strictEqual(fotos[0].jid, JID);
-    assert.strictEqual(fotos[0].legenda, 'vem me descobrir mais, amor ❤️');
+    assert.strictEqual(fotos[0].legenda, 'vem me descobrir mais, bebê ❤️');
     assert.ok(fotos[0].bytes > 10000);
     assert.ok(v._estado().chats[JID].historico.some((h) => h.content.includes('foto sua de prévia')));
   });
 
   console.log('Áudio e fotos');
+  await teste('foto: qualquer resposta à foto recebe direto preço + pix + "é só pagar e me avisar ❤️"; quem pede pra parar não', async () => {
+    const { v, sock, enviadas, horas, chamadas } = montar({ inicio: '2026-12-22T03:00:00Z', env: { SOPHIA_PRECO: 'R$ 15,99' }, respostas: ['kkk tá bom'] });
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };
+    await rodarDia(v, horas);
+    assert.ok(v._estado().chats[JID].esperandoFoto);
+    const antesIA = chamadas.claude.length;
+    await v.receber(sock, msgTexto('quem é vc?')); await esperar();
+    const t = textos(enviadas);
+    assert.ok(t.includes('só R$ 15,99 e eu tô te mostrando tudo 🙈'));
+    assert.ok(t.includes('00020101PIXCODE'));
+    assert.strictEqual(t[t.length - 1], 'é só pagar e me avisar ❤️');
+    assert.strictEqual(chamadas.claude.length, antesIA); // sem IA nessa resposta
+    await v.receber(sock, msgTexto('kkk')); await esperar();
+    assert.strictEqual(chamadas.claude.length, antesIA + 1); // depois volta a conversa normal
+  });
+  await teste('foto: respondeu "não quero" à foto: não manda pix', async () => {
+    const { v, sock, enviadas, horas } = montar({ inicio: '2026-12-22T03:00:00Z', respostas: ['tudo bem 😊'] });
+    v._estado().chats[JID] = { historico: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'oii' }], idade: 25, ultimaRespostaBot: 1 };
+    await rodarDia(v, horas);
+    await v.receber(sock, msgTexto('não quero')); await esperar();
+    assert.ok(!textos(enviadas).includes('00020101PIXCODE'));
+  });
   await teste('áudio: [[AUDIO]] vira áudio de voz (ptt), sem emoji nem kkk na fala', async () => {
     let falado = null;
     const { v, sock, enviadas } = montar({

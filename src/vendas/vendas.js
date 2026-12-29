@@ -75,7 +75,10 @@ const CUTUCADA_PIX = 'ei, vi que vc ainda não pagou 🥺 aí dentro tem muito c
 const CHAMADA_PIX = 'se quiser é só me falar "quero" que eu te mando o pix aqui mesmo 🙈';
 // foto de prévia que vai junto com a oferta e com o lembrete diário (só pra quem já disse que tem 18 ou mais)
 const PASTA_FOTOS = path.join(__dirname, 'fotos'); // todas as fotos de prévia (rodam: cada pessoa vê uma nova por vez)
-const LEGENDA_PREVIA = 'vem me descobrir mais, amor ❤️';
+const LEGENDA_PREVIA = 'vem me descobrir mais, bebê ❤️';
+// depois da foto, a primeira resposta da pessoa (qualquer uma, menos pedir pra parar) recebe direto o pix
+const OFERTA_POS_FOTO = (valor) => `só ${valor} e eu tô te mostrando tudo 🙈`;
+const FIM_POS_FOTO = 'é só pagar e me avisar ❤️';
 // lembrete diário com o link (pedido do dono): manhã, tarde e noite, em horários quebrados
 const RELEMBRETES_SOPHIA = [
   'oii sumido(a) 🙈 já viu o que eu separei pra vc?',
@@ -187,6 +190,7 @@ function criarVendas(opcoes = {}) {
   const linkSophia = String(env.SOPHIA_LINK || LINK_SOPHIA).trim();
   const siteSophia = String(env.SOPHIA_SITE || linkSophia).trim().replace(/\/+$/, '');
   const pixValidadeMs = Number(env.SOPHIA_PIX_VALIDADE_MIN || 50) * 60_000;
+  const precoSophia = String(env.SOPHIA_PRECO || 'R$ 15,99').trim();
   const legendaPrevia = String(env.SOPHIA_LEGENDA || LEGENDA_PREVIA);
   const cutucadaMs = Number(env.SOPHIA_CUTUCADA_MIN || 15) * 60_000;
   const renovacoesMax = Number(env.SOPHIA_PIX_RENOVACOES || 1); // quantas vezes ela manda um código novo sozinha quando o antigo vence
@@ -222,6 +226,7 @@ function criarVendas(opcoes = {}) {
     const res = await sock.sendMessage(jid, { image: foto.buf, caption: legendaPrevia, mimetype: /png$/i.test(foto.nome) ? 'image/png' : 'image/jpeg' }, { messageId: id });
     if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
     chat.fotosVistas = [...(chat.fotosVistas || []).filter((n) => n !== foto.nome), foto.nome];
+    chat.esperandoFoto = agora().getTime();
     chat.ultimoEnvio = agora().getTime();
   }
 
@@ -850,6 +855,21 @@ function criarVendas(opcoes = {}) {
     }
     const textoNovo = linhasHistorico.join('\n');
 
+    // respondeu a foto de prévia (qualquer reação, menos pedir pra parar): vai direto o pix, sem passar pela IA
+    if (sophia && chat.esperandoFoto && agora().getTime() - chat.esperandoFoto < 48 * 3_600_000) {
+      chat.esperandoFoto = null;
+      if (chat.idade >= 18 && !chat.comprou && !chat.parar && !PARAR.test(textoNovo)) {
+        anotar(chat, 'user', textoNovo);
+        anotar(chat, 'assistant', OFERTA_POS_FOTO(precoSophia));
+        salvar();
+        await enviarPixSophia(sock, jid, chat, { intro: OFERTA_POS_FOTO(precoSophia), fim: FIM_POS_FOTO });
+        estado.totalDia += 1; chat.respostasDia += 1; salvar();
+        log.log(`[sophia] respondeu a foto: pix enviado direto: ${jid.split('@')[0]}`);
+        return;
+      }
+      salvar();
+    }
+
     // histórico + mensagem nova (junta com a anterior se o cliente falou duas vezes seguidas sem resposta)
     const hist = chat.historico.slice();
     let textoCompleto = textoNovo;
@@ -1092,7 +1112,7 @@ function criarVendas(opcoes = {}) {
     return { ok: res.ok, status: res.status, corpo };
   }
 
-  async function enviarPixSophia(sock, jid, chat, { renovar = false } = {}) {
+  async function enviarPixSophia(sock, jid, chat, { renovar = false, intro = null, fim = null } = {}) {
     try {
       if (chat.comprou && chat.acesso) {
         await enviar(sock, jid, `vc já tem minhas fotos e vídeos bebê 💗 tá aqui o acesso de novo:\n\n${chat.acesso}`);
@@ -1111,6 +1131,7 @@ function criarVendas(opcoes = {}) {
       }
       anotar(chat, 'assistant', '[pix copia e cola enviado]');
       salvar();
+      if (intro) await enviar(sock, jid, intro);
       const qr = qrs.get(chat.pix.id) || '';
       const m = /^data:image\/\w+;base64,(.+)$/.exec(qr);
       if (m) {
@@ -1118,8 +1139,9 @@ function criarVendas(opcoes = {}) {
         const res = await sock.sendMessage(jid, { image: Buffer.from(m[1], 'base64'), caption: 'qr code do pix 💗', mimetype: 'image/png' }, { messageId: id });
         if (opcoes.lembrarEnviado) opcoes.lembrarEnviado(res);
       }
-      await enviar(sock, jid, 'ou copia o código aqui embaixo e cola no pix copia e cola do seu banco 🙈 assim que cair, o acesso chega aqui na hora');
+      if (!intro) await enviar(sock, jid, 'ou copia o código aqui embaixo e cola no pix copia e cola do seu banco 🙈 assim que cair, o acesso chega aqui na hora');
       await enviar(sock, jid, chat.pix.code);
+      if (fim) await enviar(sock, jid, fim);
       chat.ultimaRespostaBot = agora().getTime();
       salvar();
       log.log(`[sophia] pix enviado na conversa: ${jid.split('@')[0]}`);
